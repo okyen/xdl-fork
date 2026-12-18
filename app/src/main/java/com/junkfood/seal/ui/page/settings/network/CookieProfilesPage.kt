@@ -262,7 +262,9 @@ fun CookieProfilePage(
                             isCookieEnabled = false
                             COOKIES.updateBoolean(false)
                         } else if (
-                            (cookies.isEmpty() || !cookieManager.hasCookies()) && !isCookieEnabled
+                            !DownloadUtil.getImportedCookiesFile(context).isFile &&
+                                (cookies.isEmpty() || !cookieManager.hasCookies()) &&
+                                !isCookieEnabled
                         ) {
                             showHelpDialog = true
                         } else {
