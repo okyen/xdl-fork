@@ -150,13 +150,18 @@ fun CookieProfilePage(
         ) { uri ->
             uri?.let {
                 scope.launch(Dispatchers.IO) {
-                    runCatching {
-                        context.contentResolver.openInputStream(it)?.use { input ->
-                            DownloadUtil.getImportedCookiesFile(context).writeBytes(input.readBytes())
+                    val result =
+                        runCatching {
+                            context.contentResolver.openInputStream(it)?.use { input ->
+                                DownloadUtil.getImportedCookiesFile(context)
+                                    .writeBytes(input.readBytes())
+                            }
                         }
+                    withContext(Dispatchers.Main) {
+                        result
+                            .onSuccess { App.context.makeToast("Cookies 文件已导入") }
+                            .onFailure { App.context.makeToast("导入失败：" + it.message) }
                     }
-                        .onSuccess { App.context.makeToast("Cookies 文件已导入") }
-                        .onFailure { App.context.makeToast("导入失败：" + it.message) }
                 }
             }
         }
