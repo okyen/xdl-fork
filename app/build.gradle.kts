@@ -25,6 +25,27 @@ val abiCodes = mapOf("armeabi-v7a" to 1, "arm64-v8a" to 2, "x86" to 3, "x86_64" 
 val baseVersionName = currentVersion.name
 val currentVersionCode = currentVersion.code.toInt()
 
+abstract class BundledYtdlpCheck : DefaultTask() {
+    @get:Input abstract val enginePresent: Property<Boolean>
+
+    @TaskAction
+    fun verify() {
+        if (!enginePresent.get()) {
+            throw GradleException(
+                "Missing app/src/main/assets/ytdlp/yt-dlp - run scripts/fetch-ytdlp.sh before building.",
+            )
+        }
+    }
+}
+
+// youtubedl-android 0.17.3 bundles yt-dlp 2024.09.27, whose Twitter extractor cannot read
+// current X responses; the APK must carry a recent engine as an asset. Value is fixed at
+// configuration time so the configuration cache can serialise the task.
+val checkBundledYtdlp = tasks.register<BundledYtdlpCheck>("checkBundledYtdlp") {
+    enginePresent.set(file("src/main/assets/ytdlp/yt-dlp").exists())
+}
+tasks.named("preBuild") { dependsOn(checkBundledYtdlp) }
+
 android {
     compileSdk = 35
 
