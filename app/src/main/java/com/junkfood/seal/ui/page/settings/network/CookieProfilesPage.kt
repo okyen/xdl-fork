@@ -1,6 +1,7 @@
 package com.junkfood.seal.ui.page.settings.network
 
 import android.content.res.Configuration
+import com.junkfood.seal.App
 import android.webkit.CookieManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -89,6 +90,7 @@ import com.junkfood.seal.ui.component.TextButtonWithIcon
 import com.junkfood.seal.ui.theme.SealTheme
 import com.junkfood.seal.ui.theme.generateLabelColor
 import com.junkfood.seal.util.COOKIES
+import com.junkfood.seal.util.makeToast
 import com.junkfood.seal.util.DownloadUtil
 import com.junkfood.seal.util.DownloadUtil.toCookiesFileContent
 import com.junkfood.seal.util.FileUtil
@@ -142,6 +144,23 @@ fun CookieProfilePage(
         onDispose { shouldUpdateCookies = false }
     }
 
+    val importLauncher =
+        rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.OpenDocument()
+        ) { uri ->
+            uri?.let {
+                scope.launch(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openInputStream(it)?.use { input ->
+                            DownloadUtil.getImportedCookiesFile(context).writeBytes(input.readBytes())
+                        }
+                    }
+                        .onSuccess { App.context.makeToast("Cookies 文件已导入") }
+                        .onFailure { App.context.makeToast("导入失败：" + it.message) }
+                }
+            }
+        }
+
     val exportLauncher =
         rememberLauncherForActivityResult(
             contract = ActivityResultContracts.CreateDocument("text/plain")
@@ -182,6 +201,14 @@ fun CookieProfilePage(
                             userAgent = boolean
                             USER_AGENT.updateBoolean(boolean)
                         }
+                        DropdownMenuItem(
+                            leadingIcon = { Icon(Icons.Outlined.Cookie, null) },
+                            text = { Text("从文件导入 Cookies") },
+                            onClick = {
+                                expanded = false
+                                importLauncher.launch(arrayOf("text/plain", "*/*"))
+                            },
+                        )
                         DropdownMenuItem(
                             modifier =
                                 Modifier.toggleable(

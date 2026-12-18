@@ -16,4 +16,75 @@
 .cxx
 local.properties
 /keystore.properties
-.kotlin
+.kotlin# =============================================================================
+# Append to Seal/.gitignore  (verified against the tree, 399 tracked files)
+#
+# Already present upstream — do not duplicate:
+#   .gitignore:3   /local.properties
+#   .gitignore:16  local.properties
+#   .gitignore:18  /keystore.properties      <-- root only; the lines below widen it
+#
+# NOTE: the current .gitignore has NO trailing newline (last byte is "n" of ".kotlin"),
+# so append like this, otherwise the first pattern merges into ".kotlin":
+#   printf '\n' >> .gitignore && cat gitignore_additions.txt >> .gitignore
+#
+# Nothing below matches a tracked file (checked with
+#   git ls-files | grep -iE "\.(key|pem|asc|gpg|p8|der|apk|aab|jks|keystore|p12|b64|sqlite)$"
+# which returns nothing), so these patterns cannot hide source you need.
+# =============================================================================
+
+# --- signing material: a key must never enter the repo, in any shape ---
+*.jks
+*.keystore
+*.ks
+*.p12
+*.pfx
+*.pk8
+*.key
+*.pem
+*.der
+*.b64
+*.asc
+*.gpg
+keystore.properties
+*.keystore.properties
+signing.properties
+app/keystore/
+/signing/
+
+# --- local build inputs (machine paths, IDE, wrapper overrides) ---
+build.properties
+*.local.properties
+gradle.properties.*
+user.gradle.properties
+
+# --- cookies / exported sessions / credential dumps (yt-dlp context) ---
+cookies.txt
+cookies*.txt
+*cookies.sqlite
+cookies/
+/cookies/
+session.json
+session*.json
+export_*.json
+*.netscape
+
+# --- secrets / env / backups that people habitually drop in a repo root ---
+.env
+.env.*
+!.env.example
+*.env
+.netrc
+_netrc
+.npmrc
+.aws/
+*.tar.gz.gpg
+/seal-signing/
+/backup/
+/secrets/
+
+# --- build outputs that must never be committed ---
+*.apk
+*.aab
+*.apk.idsig
+/dist/

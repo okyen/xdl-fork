@@ -1,6 +1,8 @@
 package com.junkfood.seal.util
 
 import android.database.sqlite.SQLiteDatabase
+import android.content.Context
+import java.io.File
 import android.database.sqlite.SQLiteDatabase.OPEN_READONLY
 import android.media.MediaCodecList
 import android.os.Build
@@ -395,7 +397,11 @@ object DownloadUtil {
                 val cookieList = mutableListOf<Cookie>()
                 query("cookies", projection, null, null, null, null, null).run {
                     while (moveToNext()) {
-                        val expiry = getLong(getColumnIndexOrThrow(CookieScheme.EXPIRY))
+                        val rawExpiry = getLong(getColumnIndexOrThrow(CookieScheme.EXPIRY))
+                        val expiry =
+                            if (rawExpiry > 1_000_000_000_000_000L)
+                                (rawExpiry - 11_644_473_600_000_000L) / 1_000_000L
+                            else rawExpiry
                         val name = getString(getColumnIndexOrThrow(CookieScheme.NAME))
                         val value = getString(getColumnIndexOrThrow(CookieScheme.VALUE))
                         val path = getString(getColumnIndexOrThrow(CookieScheme.PATH))
@@ -427,8 +433,19 @@ object DownloadUtil {
             }
             .toString()
 
-    fun getCookiesContentFromDatabase(): Result<String> =
-        getCookieListFromDatabase().mapCatching { it.toCookiesFileContent() }
+    const val IMPORTED_COOKIES_FILE = "imported_cookies.txt"
+
+    fun getImportedCookiesFile(context: Context): File =
+        File(context.filesDir, IMPORTED_COOKIES_FILE)
+
+    fun getCookiesContentFromDatabase(): Result<String> {
+        val imported = getImportedCookiesFile(context)
+        if (imported.isFile) {
+            val text = imported.readText()
+            if (text.contains("\t")) return Result.success(text)
+        }
+        return getCookieListFromDatabase().mapCatching { it.toCookiesFileContent() }
+    }
 
     private fun YoutubeDLRequest.enableAria2c(): YoutubeDLRequest =
         this.addOption("--downloader", "libaria2c.so")

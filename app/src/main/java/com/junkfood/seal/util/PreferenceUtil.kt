@@ -93,6 +93,7 @@ const val PRIVATE_DIRECTORY = "private_directory"
 const val CROP_ARTWORK = "crop_artwork"
 const val EMBED_THUMBNAIL = "embed_thumbnail"
 const val FORMAT_SELECTION = "format_selection"
+const val CLIPBOARD_MONITOR = "clipboard_monitor"
 const val VIDEO_CLIP = "video_clip"
 const val SHOW_SPONSOR_MSG = "sponsor_msg_v1"
 const val PROXY = "proxy"
@@ -180,6 +181,9 @@ const val RES_LOWEST = 7
 
 const val TEMPLATE_EXAMPLE = """--no-mtime -S "ext""""
 
+const val TEMPLATE_GIF_480 =
+    "--exec \"ffmpeg -hide_banner -loglevel error -i %(filepath)q -vf fps=15,scale=480:-2:flags=lanczos -loop 0 -y %(filepath)q.gif\""
+
 const val TEMPLATE_SHORTCUTS = "template_shortcuts"
 
 const val TASK_LIST = "task_list"
@@ -207,6 +211,7 @@ private val StringPreferenceDefaults =
         SUBTITLE_LANGUAGE to "en.*,.*-orig",
         OUTPUT_TEMPLATE to DownloadUtil.OUTPUT_TEMPLATE_ID,
         CUSTOM_OUTPUT_TEMPLATE to DownloadUtil.OUTPUT_TEMPLATE_ID,
+        SORTING_FIELDS to "res",
     )
 
 private val BooleanPreferenceDefaults =
@@ -218,6 +223,8 @@ private val BooleanPreferenceDefaults =
         NOTIFICATION to true,
         EMBED_METADATA to true,
         USE_CUSTOM_AUDIO_PRESET to false,
+        FORMAT_SORTING to true,
+        CLIPBOARD_MONITOR to true,
     )
 
 private val IntPreferenceDefaults =
@@ -371,6 +378,13 @@ object PreferenceUtil {
                     )
                 )
                 .toInt()
+        )
+        DatabaseUtil.insertTemplate(
+            CommandTemplate(
+                id = 0,
+                name = "GIF-480",
+                template = TEMPLATE_GIF_480,
+            )
         )
     }
 

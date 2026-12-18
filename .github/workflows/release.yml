@@ -1,0 +1,340 @@
+# =============================================================================
+# Replacement release workflow for the Seal fork  (DRAFT — not applied yet)
+#
+# Apply as:  .github/workflows/android_release.yml
+#            (and delete upstream's .github/workflows/android.yml — see cleanup.md)
+#
+# WHY THIS FILE EXISTS / WHAT CHANGED vs upstream android.yml
+#   upstream  : github.com/JunkFood02/Seal .github/workflows/android.yml:1-45
+#     - L26   `gradle assembleRelease`      -> uses the runner's preinstalled gradle,
+#               NOT the wrapper; and with product flavors (app/build.gradle.kts:117-135)
+#               it builds ALL THREE flavors (generic + githubPreview + fdroid).
+#     - L30   `ilharp/sign-android-release@nightly` -> floating tag in the signing path.
+#     - L32   `releaseDir: app/build/outputs/apk/release` -> WRONG. Verified against this
+#               tree: the in-progress local build wrote
+#               app/build/outputs/apk/generic/debug/Seal-2.0.0-alpha.5-generic-arm64-v8a-debug.apk
+#               i.e. outputs live in <flavor>/<buildType>/, so release APKs land in
+#               app/build/outputs/apk/generic/release/ and upstream's glob matches nothing.
+#               (Also measured: 4 ABI APKs + universal = ~428 MB per run; free plan gives
+#               500 MB of artifact storage, so -PnoSplits / ~65 MB is the only sane default.)
+#   this file : ./gradlew :app:assembleGenericRelease, Gradle-native signing through
+#               the signingConfig the project already defines (app/build.gradle.kts:31-42,
+#               applied at :103-105), artifacts only, release publishing strictly opt-in.
+#
+# GRADLE TASK NAME (verified against the tree, not guessed)
+#   app/build.gradle.kts:117  flavorDimensions += "publishChannel"
+#   app/build.gradle.kts:120  create("generic") { dimension = "publishChannel"; isDefault = true }
+#   app/build.gradle.kts:125  create("githubPreview")  (:127 applicationIdSuffix = ".preview")
+#   app/build.gradle.kts:131  create("fdroid")
+#   => variant = flavor "generic" x buildType "release" = "genericRelease"
+#   => AGP lifecycle task = `assemble` + Capitalized(variant) = :app:assembleGenericRelease
+#      (AGP 8.7.2 — gradle/libs.versions.toml:3 — registers createAssembleTask in
+#       com.android.build.gradle.internal.TaskManager; it does NOT register a
+#       `build<Variant>` task, so upstream android_ci.yml:29 `./gradlew buildGenericRelease`
+#       is very likely an invalid task name; do not copy it.)
+#   `assembleRelease` (upstream) also works but builds 3 flavors x 5 ABI splits.
+#
+# SIGNING MECHANISM (verified)
+#   app/build.gradle.kts:17   val keystorePropertiesFile = rootProject.file("keystore.properties")
+#                        -> repo ROOT, not app/
+#   :31 `if (keystorePropertiesFile.exists()) {`  -> the whole signingConfigs block is
+#        guarded, so a MISSING file does NOT break the build; it silently produces an
+#        UNSIGNED release APK. :103-105 same guard for buildTypes.release.signingConfig.
+#   keys read (:36-39): keyAlias, keyPassword, storeFile, storePassword
+#   GOTCHA (:38): `storeFile = file(...)` is Project.file() of the **:app** project, so
+#        the path is resolved against <repo>/app — `storeFile=seal.keystore` means
+#        app/seal.keystore, NOT the repo root. This workflow writes app/keystore/seal.keystore.
+#   => We write keystore.properties in CI and let Gradle sign. No third-party action ever
+#      touches the key material, and the "missing file" path can never yield a silently
+#      unsigned APK because step "Fail fast if signing material is absent" aborts first,
+#      and "Verify APK signatures" double-checks the produced APKs.
+# =============================================================================
+name: Build signed release APK (manual)
+
+run-name: "Seal release · ${{ github.event_name }}${{ github.event_name == 'workflow_dispatch' && (inputs.publish_release == true && ' · publish release' || ' · artifacts only') || '' }}"
+
+# ONLY manual + tag triggers. No push:/pull_request: on purpose — after the repo goes
+# private the plan has 2,000 hosted-Linux min/month and one Android build is ~15-25 min,
+# so every incidental build is ~1% of the monthly budget.
+on:
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: "Create a GitHub Release from these APKs (default OFF: artifacts only)"
+        type: boolean
+        required: false
+        default: false
+      release_as_draft:
+        description: "Keep the created Release as DRAFT (not publicly linkable)"
+        type: boolean
+        required: false
+        default: true
+      arm64_only:
+        description: "One arm64-v8a APK (-PnoSplits) instead of 5 ABI-split APKs"
+        type: boolean
+        required: false
+        default: true
+  push:
+    tags:
+      - "v*"
+
+# Least privilege at the top level; only the `publish` job asks for contents: write.
+permissions:
+  contents: read
+
+concurrency:
+  group: seal-release-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLAVOR: generic
+  VARIANT: genericRelease
+  APK_SRC: app/build/outputs/apk
+  DIST: dist
+  # Free plan: private repos have 500 MiB of artifact storage; keep this small.
+  RETENTION_DAYS: "7"
+
+jobs:
+  build:
+    name: Build and sign
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      publish: ${{ steps.gate.outputs.publish }}
+      draft: ${{ steps.gate.outputs.draft }}
+      tag: ${{ steps.gate.outputs.tag }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        # Supply-chain note: replace the mutable tag with an immutable commit SHA, e.g.
+        #   git ls-remote https://github.com/actions/checkout v4        # -> tag -> sha
+        #   gh api repos/actions/checkout/git/ref/tags/v4 --jq .object.sha
+        # then: uses: actions/checkout@<40-char-sha>   and let Dependabot
+        # (package-ecosystem: "github-actions") bump the pins.
+
+      - name: Fail fast if signing material is absent
+        env:
+          KS_B64: ${{ secrets.KEYSTORE_B64 }}
+          KS_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KS_STORE_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+          KS_KEY_PASS: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set +x
+          missing=""
+          [ -z "$KS_B64" ]      && missing="$missing KEYSTORE_B64"
+          [ -z "$KS_ALIAS" ]    && missing="$missing KEY_ALIAS"
+          [ -z "$KS_STORE_PASS" ] && missing="$missing KEYSTORE_PASSWORD"
+          [ -z "$KS_KEY_PASS" ] && missing="$missing KEY_PASSWORD"
+          if [ -n "$missing" ]; then
+            echo "::error=Missing repository secret(s):$missing — see drafts/ci/secrets.md"
+            exit 1
+          fi
+          echo "All 4 signing secrets are present (values never printed)."
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: "21"
+          distribution: "temurin"
+          cache: "gradle"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          # Pin to what the project compiles against (app/build.gradle.kts:29 compileSdk = 35)
+          # so AGP does not have to resolve/download SDK packages during the build.
+          packages: "platform-tools platforms;android-35 build-tools;35.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        # upstream used @v3; @v4 exists and keeps the dependency/wrapper caching.
+
+      - name: Materialise signing config from secrets
+        run: |
+          set +x
+          mkdir -p app/keystore
+          printf '%s' "$KEYSTORE_B64" | base64 -d > app/keystore/seal.keystore
+          cat > keystore.properties <<EOF
+          storeFile=keystore/seal.keystore
+          storePassword=$KEYSTORE_PASSWORD
+          keyPassword=$KEY_PASSWORD
+          keyAlias=$KEY_ALIAS
+          EOF
+          echo "keystore bytes: $(wc -c < app/keystore/seal.keystore)"
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew   # gradlew is mode 100755 in git, kept for robustness
+
+      - name: Build release APK
+        id: build
+        env:
+          # tag push => always the single arm64 APK; dispatch => user's choice
+          BUILD_ARM64_ONLY: ${{ github.event_name != 'workflow_dispatch' || inputs.arm64_only == true }}
+        run: |
+          set -euo pipefail
+          if [ "$BUILD_ARM64_ONLY" = "true" ]; then
+            # app/build.gradle.kts:19  splitApks = !hasProperty("noSplits")
+            # app/build.gradle.kts:67  ndk.abiFilters <- ABI_FILTERS (gradle.properties: ABI_FILTERS=arm64-v8a)
+            # NOTE: ABI_FILTERS is ONLY honoured on this -PnoSplits branch (:21/:67/:83);
+            # without it the build emits 4 ABI-split APKs + 1 universal APK.
+            ./gradlew ":app:assemble${VARIANT}" -PnoSplits --stacktrace
+          else
+            ./gradlew ":app:assemble${VARIANT}" --stacktrace
+          fi
+
+      - name: Collect APKs
+        id: collect
+        if: ${{ steps.build.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$DIST"
+          # verified layout: app/build/outputs/apk/<flavor>/<buildType>/
+          SRC="$APK_SRC/$FLAVOR/release"
+          [ -d "$SRC" ] || SRC="$APK_SRC"
+          found=0
+          while IFS= read -r -d '' apk; do
+            cp -f "$apk" "$DIST/$(basename "$apk")"
+            found=$((found+1))
+          done < <(find "$SRC" -type f -name '*.apk' -print0)
+          if [ "$found" -eq 0 ]; then
+            echo "::error=No APK produced under $SRC (expected $APK_SRC/$FLAVOR/release)"
+            find "$APK_SRC" -maxdepth 3 -type d 2>/dev/null || true
+            exit 1
+          fi
+          echo "Collected $found APK(s):"
+          ls -la "$DIST"
+
+      - name: Verify APK signatures (and that it is OUR key)
+        if: ${{ steps.build.outcome == 'success' }}
+        env:
+          EXPECTED_SHA256: ${{ vars.EXPECTED_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          BT="$ANDROID_HOME/build-tools"
+          APKSIGNER="$BT/$(ls "$BT" | sort -V | tail -1)/apksigner"
+          for apk in "$DIST"/*.apk; do
+            echo "== $(basename "$apk")"
+            "$APKSIGNER" verify --min-sdk-version 24 "$apk"
+            line="$("$APKSIGNER" verify --print-certs "$apk" | grep -m1 'certificate SHA-256 digest:' || true)"
+            if [ -z "$line" ]; then echo "::error=$apk appears to be UNSIGNED"; exit 1; fi
+            got="${line##*: }"
+            echo "signer cert sha256: $got"
+            if [ -n "$EXPECTED_SHA256" ] && [ "$(printf '%s' "$got" | tr 'A-F' 'a-f')" != "$(printf '%s' "$EXPECTED_SHA256" | tr 'A-F' 'a-f')" ]; then
+              echo "::error=APK signed with an unexpected certificate (possible key swap / wrong keystore)"
+              exit 1
+            fi
+          done
+
+      - name: Decide whether to publish a Release
+        id: gate
+        if: ${{ steps.build.outcome == 'success' }}
+        env:
+          IN_PUBLISH: ${{ inputs.publish_release }}
+          IN_DRAFT: ${{ inputs.release_as_draft }}
+        run: |
+          set -euo pipefail
+          want="false"; draft="true"; tag="$GITHUB_REF_NAME"
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            if [ "$IN_PUBLISH" = "true" ]; then want="true"; fi
+            if [ "$IN_DRAFT" = "false" ]; then draft="false"; fi
+            # HEAD must carry a v* tag, otherwise we would invent a release name
+            git fetch --tags --quiet || true
+            tag="$(git tag --points-at HEAD | grep -E '^v' | sort -V | tail -1 || true)"
+            if [ "$want" = "true" ] && [ -z "$tag" ]; then
+              echo "::error=Publish requested but HEAD has no v* tag. Tag it first: git tag v2.0.0-alpha.5 && git push origin v2.0.0-alpha.5"
+              exit 1
+            fi
+          fi
+          echo "publish=$want" >> "$GITHUB_OUTPUT"
+          echo "draft=$draft" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "publish=$want draft=$draft tag=${tag:-<none>}"
+
+      - name: Upload signed APKs (private-ish artifact, expires automatically)
+        if: ${{ steps.build.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: Seal-signed-apk
+          path: ${{ env.DIST }}/*.apk
+          if-no-files-found: error
+          retention-days: ${{ env.RETENTION_DAYS }}
+          # Artifacts are NOT world-readable: downloading one requires a signed-in GitHub
+          # account with access to the repo, unlike a Release asset (permanent public URL).
+
+      - name: Diagnostics on build failure
+        if: ${{ failure() && steps.build.outcome == 'failure' }}
+        run: |
+          echo "--- gradlew tasks (assemble*) ---"
+          ./gradlew :app:tasks --all --quiet 2>/dev/null | grep -iE "^assemble|^build" | head -40 || true
+          echo "--- output dirs ---"
+          find app/build/outputs -maxdepth 4 -type d 2>/dev/null | head -20 || true
+
+      - name: Wipe signing material from the workspace
+        if: ${{ always() }}
+        run: |
+          rm -f keystore.properties app/keystore/seal.keystore
+          rmdir app/keystore 2>/dev/null || true
+
+  publish:
+    name: Publish GitHub Release (opt-in)
+    needs: build
+    if: ${{ needs.build.result == 'success' && needs.build.outputs.publish == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout (with tags)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Download signed APKs
+        uses: actions/download-artifact@v4
+        with:
+          name: Seal-signed-apk
+          path: out
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.build.outputs.tag }}
+          DRAFT: ${{ needs.build.outputs.draft }}
+        run: |
+          set -euo pipefail
+          args=( "$TAG" out/*.apk --title "$TAG" --target "$GITHUB_SHA"
+                 --notes "Signed build from ${GITHUB_SHA:0:7} · run #${GITHUB_RUN_NUMBER} · workflow ${GITHUB_WORKFLOW}" )
+          case "$TAG" in
+            *alpha*|*beta*|*rc*) args+=( --prerelease ) ;;
+          esac
+          if [ "$DRAFT" = "true" ]; then args+=( --draft ); else args+=( --latest=false ); fi
+          gh release create "${args[@]}"
+          echo "Created release $TAG (draft=$DRAFT)"
+
+  report:
+    name: Conclusion
+    needs: [build, publish]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Summarise
+        env:
+          BUILD_RESULT: ${{ needs.build.result }}
+          PUBLISH_RESULT: ${{ needs.publish.result }}
+        run: |
+          echo "build=$BUILD_RESULT publish=$PUBLISH_RESULT"
+          if [ "$BUILD_RESULT" != "success" ]; then
+            echo "::error=Build job did not succeed ($BUILD_RESULT)"
+            exit 1
+          fi
+          if [ "$PUBLISH_RESULT" = "failure" ]; then
+            echo "::error=Publish job failed"
+            exit 1
+          fi
+          echo "OK: signed APKs are in the 'Seal-signed-apk' artifact (expires in ${RETENTION_DAYS}d)."

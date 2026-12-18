@@ -1,6 +1,14 @@
 package com.junkfood.seal.ui.page.downloadv2
 
 import android.content.Intent
+import android.content.ClipboardManager
+import android.content.Context
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import com.junkfood.seal.util.CLIPBOARD_MONITOR
+import com.junkfood.seal.util.PreferenceUtil.getBoolean
 import android.content.res.Configuration
 import androidx.compose.animation.core.AnimationState
 import androidx.compose.animation.core.animateTo
@@ -205,6 +213,34 @@ fun DownloadPageV2(
     val scope = rememberCoroutineScope()
     val clipboardManager = LocalClipboardManager.current
     val uriHandler = LocalUriHandler.current
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val systemClipboard = remember {
+        context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    }
+    var lastClippedUrl by rememberSaveable { mutableStateOf("") }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME && CLIPBOARD_MONITOR.getBoolean()) {
+                val clip = systemClipboard.primaryClip
+                val text =
+                    clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()?.trim()
+                        .orEmpty()
+                if (
+                    text.startsWith("http") &&
+                        text != lastClippedUrl &&
+                        dialogViewModel.sheetValueFlow.value !=
+                            DownloadDialogViewModel.SheetValue.Expanded
+                ) {
+                    lastClippedUrl = text
+                    dialogViewModel.postAction(Action.ShowSheet(listOf(text)))
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     DownloadPageImplV2(
         modifier = modifier,
