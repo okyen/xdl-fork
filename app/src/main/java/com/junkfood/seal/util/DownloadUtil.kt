@@ -439,11 +439,10 @@ object DownloadUtil {
         File(context.filesDir, IMPORTED_COOKIES_FILE)
 
     fun getCookiesContentFromDatabase(): Result<String> {
-        val imported = getImportedCookiesFile(context)
-        if (imported.isFile) {
-            val text = imported.readText()
-            if (text.contains("\t")) return Result.success(text)
-        }
+        runCatching { getImportedCookiesFile(context).takeIf { it.isFile }?.readText() }
+            .getOrNull()
+            ?.takeIf { it.contains("\t") }
+            ?.let { return Result.success(it) }
         return getCookieListFromDatabase().mapCatching { it.toCookiesFileContent() }
     }
 

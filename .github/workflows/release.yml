@@ -167,6 +167,14 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
 
+      - name: Fetch yt-dlp engine to bundle
+        # res/raw/ytdlp in youtubedl-android 0.17.3 is pinned to 2024.09.27, whose Twitter
+        # extractor cannot read current X responses. App.kt copies this asset over it on start.
+        run: |
+          mkdir -p app/src/main/assets/ytdlp
+          curl -fL --retry 3 -o app/src/main/assets/ytdlp/yt-dlp             https://github.com/yt-dlp/yt-dlp-nightly-builds/releases/latest/download/yt-dlp
+          ls -l app/src/main/assets/ytdlp/yt-dlp
+
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew   # gradlew is mode 100755 in git, kept for robustness
 

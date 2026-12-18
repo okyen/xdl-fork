@@ -11,9 +11,13 @@ import com.junkfood.seal.App.Companion.context
 import com.junkfood.seal.R
 import com.junkfood.seal.util.FileUtil.getFileProvider
 import com.junkfood.seal.util.PreferenceUtil.getInt
+import com.junkfood.seal.util.PreferenceUtil.getString
 import com.junkfood.seal.util.PreferenceUtil.updateLong
+import com.junkfood.seal.util.PreferenceUtil.updateString
 import com.yausername.youtubedl_android.YoutubeDL
 import java.io.File
+import java.security.DigestInputStream
+import java.security.MessageDigest
 import java.util.regex.Pattern
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -52,6 +56,36 @@ object UpdateUtil {
         "https://api.github.com/repos/yt-dlp/yt-dlp-nightly-builds/releases/latest"
 
     private val jsonFormat = Json { ignoreUnknownKeys = true }
+
+    private const val BUNDLED_YTDLP_ASSET = "ytdlp/yt-dlp"
+    private const val YTDLP_DIR = "youtubedl-android/yt-dlp"
+
+    /**
+     * youtubedl-android 0.17.3 ships yt-dlp 2024.09.27 in res/raw, whose Twitter extractor
+     * cannot read current X responses. Replace it with the asset bundled by this fork.
+     */
+    fun applyBundledYtDlp(context: Context): Boolean =
+        runCatching {
+            val dir = File(context.noBackupFilesDir, YTDLP_DIR)
+            val target = File(dir, "yt-dlp")
+            val md = MessageDigest.getInstance("MD5")
+            context.assets.open(BUNDLED_YTDLP_ASSET).use { input ->
+                DigestInputStream(input, md).use { it.readBytes() }
+            }
+            val hex = md.digest().joinToString("") { "%02x".format(it) }
+            if (BUNDLED_YTDLP_MD5.getString("") == hex && target.isFile) return@runCatching false
+            dir.mkdirs()
+            val tmp = File(dir, "yt-dlp.bundled")
+            context.assets.open(BUNDLED_YTDLP_ASSET).use { input ->
+                tmp.outputStream().use { output -> input.copyTo(output) }
+            }
+            val ok =
+                tmp.renameTo(target) ||
+                    runCatching { tmp.copyTo(target, overwrite = true).isFile }.getOrDefault(false)
+            tmp.delete()
+            if (ok) BUNDLED_YTDLP_MD5.updateString(hex)
+            ok
+        }.getOrDefault(false)
 
     suspend fun updateYtDlp(): YoutubeDL.UpdateStatus? =
         withContext(Dispatchers.IO) {
