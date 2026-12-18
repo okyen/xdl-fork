@@ -20,6 +20,10 @@ import com.junkfood.seal.ui.component.BackButton
 import com.junkfood.seal.ui.component.PreferenceItem
 import com.junkfood.seal.ui.component.PreferenceSubtitle
 import com.junkfood.seal.util.DOWNLOAD_TYPE_INITIALIZATION
+import com.junkfood.seal.ui.component.PreferenceSwitch
+import com.junkfood.seal.util.CLIPBOARD_MONITOR
+import com.junkfood.seal.util.PreferenceUtil.getBoolean
+import com.junkfood.seal.util.PreferenceUtil.updateBoolean
 import com.junkfood.seal.util.PreferenceUtil.getInt
 import com.junkfood.seal.util.PreferenceUtil.updateInt
 import com.junkfood.seal.util.USE_PREVIOUS_SELECTION
@@ -61,6 +65,19 @@ fun InteractionPreferencePage(modifier: Modifier = Modifier, onBack: () -> Unit)
                         },
                 ) {
                     showDownloadTypeDialog = true
+                }
+            }
+
+            item {
+                var clipboardMonitor by
+                    remember { mutableStateOf(CLIPBOARD_MONITOR.getBoolean()) }
+                PreferenceSwitch(
+                    title = "监测剪贴板",
+                    description = "回到应用时自动读取剪贴板里的视频链接并打开下载面板",
+                    isChecked = clipboardMonitor,
+                ) {
+                    clipboardMonitor = !clipboardMonitor
+                    CLIPBOARD_MONITOR.updateBoolean(clipboardMonitor)
                 }
             }
         }
