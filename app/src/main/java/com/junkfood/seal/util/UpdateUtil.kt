@@ -68,24 +68,24 @@ object UpdateUtil {
         runCatching {
             val dir = File(context.noBackupFilesDir, YTDLP_DIR)
             val target = File(dir, "yt-dlp")
-            val md = MessageDigest.getInstance("MD5")
-            context.assets.open(BUNDLED_YTDLP_ASSET).use { input ->
-                DigestInputStream(input, md).use { it.readBytes() }
+            val bundled = context.assets.open(BUNDLED_YTDLP_ASSET).use { it.readBytes() }
+            if (
+                target.isFile && target.length() == bundled.size.toLong() &&
+                md5(target.inputStream()) == md5(bundled.inputStream())
+            ) {
+                return@runCatching false
             }
-            val hex = md.digest().joinToString("") { "%02x".format(it) }
-            if (BUNDLED_YTDLP_MD5.getString("") == hex && target.isFile) return@runCatching false
             dir.mkdirs()
-            val tmp = File(dir, "yt-dlp.bundled")
-            context.assets.open(BUNDLED_YTDLP_ASSET).use { input ->
-                tmp.outputStream().use { output -> input.copyTo(output) }
-            }
-            val ok =
-                tmp.renameTo(target) ||
-                    runCatching { tmp.copyTo(target, overwrite = true).isFile }.getOrDefault(false)
-            tmp.delete()
-            if (ok) BUNDLED_YTDLP_MD5.updateString(hex)
-            ok
+            target.writeBytes(bundled)
+            target.isFile
         }.getOrDefault(false)
+
+    private fun md5(input: java.io.InputStream): String =
+        input.use { stream ->
+            val md = MessageDigest.getInstance("MD5")
+            DigestInputStream(stream, md).use { it.readBytes() }
+            md.digest().joinToString("") { "%02x".format(it) }
+        }
 
     suspend fun updateYtDlp(): YoutubeDL.UpdateStatus? =
         withContext(Dispatchers.IO) {
