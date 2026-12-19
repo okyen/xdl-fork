@@ -4,11 +4,15 @@ import android.content.Intent
 import android.net.Uri
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -211,7 +215,6 @@ sealed interface UiAction {
 fun DownloadPageV2(
     modifier: Modifier = Modifier,
     onMenuOpen: (() -> Unit) = {},
-    onShowGuide: () -> Unit = {},
     bottomSpace: Dp = 0.dp,
     dialogViewModel: DownloadDialogViewModel,
     downloader: DownloaderV2 = koinInject(),
@@ -264,7 +267,6 @@ fun DownloadPageV2(
             view.slightHapticFeedback()
             dialogViewModel.postAction(Action.ShowSheet(listOf(url)))
         },
-        onShowGuide = onShowGuide,
         onMenuOpen = onMenuOpen,
     ) { task, action ->
         view.slightHapticFeedback()
@@ -373,7 +375,6 @@ fun DownloadPageImplV2(
     downloadCallback: () -> Unit = {},
     onUrlSubmit: (String) -> Unit = {},
     onMenuOpen: (() -> Unit) = {},
-    onShowGuide: () -> Unit = {},
     onActionPost: (Task, UiAction) -> Unit,
 ) {
     var activeFilter by remember { mutableStateOf(Filter.All) }
@@ -490,7 +491,7 @@ fun DownloadPageImplV2(
                     horizontalArrangement = Arrangement.spacedBy(24.dp),
                 ) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
-                        PasteField(onSubmit = onUrlSubmit, onShowGuide = onShowGuide)
+                        PasteField(onSubmit = onUrlSubmit)
                     }
 
                     if (filteredMap.isNotEmpty()) {
@@ -646,7 +647,7 @@ private fun HeaderExpanded(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun PasteField(onSubmit: (String) -> Unit, onShowGuide: () -> Unit = {}) {
+private fun PasteField(onSubmit: (String) -> Unit) {
     val context = LocalContext.current
     val clipboard = remember {
         context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
@@ -663,9 +664,7 @@ private fun PasteField(onSubmit: (String) -> Unit, onShowGuide: () -> Unit = {})
         )
         Spacer(Modifier.height(8.dp))
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            TextButton(onClick = onShowGuide) {
-                Text(stringResource(R.string.user_guide))
-            }
+
             FilledTonalButton(
                 onClick = {
                     val clip =
@@ -938,18 +937,25 @@ private const val TWITTER_PACKAGE = "com.twitter.android"
 @Composable
 private fun OpenXButton(modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    IconButton(
-        modifier = modifier,
-        onClick = {
-            val intent =
-                context.packageManager.getLaunchIntentForPackage(TWITTER_PACKAGE)
-                    ?: Intent(Intent.ACTION_VIEW, Uri.parse("https://x.com"))
-            runCatching { context.startActivity(intent) }
-        },
+    Box(
+        modifier =
+            modifier
+                .size(34.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .clickable {
+                    val intent =
+                        context.packageManager.getLaunchIntentForPackage(TWITTER_PACKAGE)
+                            ?: Intent(Intent.ACTION_VIEW, Uri.parse("https://x.com"))
+                    runCatching { context.startActivity(intent) }
+                },
+        contentAlignment = Alignment.Center,
     ) {
         Icon(
             painter = painterResource(R.drawable.ic_x_mark),
             contentDescription = stringResource(R.string.open_x),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(21.dp),
         )
     }
 }

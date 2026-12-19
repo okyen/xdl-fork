@@ -100,12 +100,6 @@ fun AppEntry(dialogViewModel: DownloadDialogViewModel) {
     val appName = stringResource(R.string.app_name)
     val scope = rememberCoroutineScope()
 
-    var showGuide by remember { mutableStateOf(false) }
-    WelcomeDialog(
-        onClick = { navController.navigate(Route.SETTINGS_PAGE) },
-        show = showGuide,
-        onManualDismiss = { showGuide = false },
-    )
 
     val onNavigateBack: () -> Unit = {
         with(navController) {
@@ -200,7 +194,6 @@ fun AppEntry(dialogViewModel: DownloadDialogViewModel) {
                     DownloadPageV2(
                         dialogViewModel = dialogViewModel,
                         bottomSpace = if (showBottomBar) 84.dp else 0.dp,
-                        onShowGuide = { showGuide = true },
                         onMenuOpen = {
                             view.slightHapticFeedback()
                             scope.launch { drawerState.open() }

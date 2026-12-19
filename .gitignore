@@ -91,3 +91,4 @@ _netrc
 
 # 内置 yt-dlp 引擎（构建时由 CI/脚本拉取，不入库）
 app/src/main/assets/ytdlp/
+.qoder/
