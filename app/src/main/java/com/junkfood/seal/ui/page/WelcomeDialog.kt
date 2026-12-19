@@ -18,7 +18,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -29,7 +28,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.junkfood.seal.R
-import com.junkfood.seal.ui.component.CheckBoxItem
 import com.junkfood.seal.util.PreferenceUtil
 import com.junkfood.seal.util.PreferenceUtil.getInt
 import com.junkfood.seal.util.WELCOME_DIALOG
@@ -40,11 +38,12 @@ fun WelcomeDialog(
     show: Boolean = false,
     onManualDismiss: () -> Unit = {},
 ) {
-    var showWelcomeDialog by rememberSaveable { mutableIntStateOf(WELCOME_DIALOG.getInt()) }
-    var disableDialog by remember { mutableStateOf(false) }
+    // Upstream re-shows this on every launch unless you tick the checkbox; this fork opens it
+    // from the paste row instead, so it only interrupts the first run.
+    var showWelcomeDialog by rememberSaveable { mutableStateOf(WELCOME_DIALOG.getInt() == 1) }
     val onDismissRequest = {
-        PreferenceUtil.encodeInt(WELCOME_DIALOG, if (disableDialog) 0 else showWelcomeDialog + 1)
-        showWelcomeDialog = 0
+        PreferenceUtil.encodeInt(WELCOME_DIALOG, 0)
+        showWelcomeDialog = false
         onManualDismiss()
     }
     if (showWelcomeDialog > 0 || show)
@@ -86,12 +85,7 @@ fun WelcomeDialog(
                         icon = Icons.Outlined.SettingsSuggest,
                         description = stringResource(R.string.check_download_settings_desc),
                     )
-                    if ((showWelcomeDialog > 1))
-                        CheckBoxItem(
-                            text = stringResource(id = R.string.close_never_show_again),
-                            checked = disableDialog,
-                            onValueChange = { disableDialog = !disableDialog },
-                        )
+
                 }
             },
         )
