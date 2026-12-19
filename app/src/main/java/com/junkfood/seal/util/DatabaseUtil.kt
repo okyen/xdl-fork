@@ -39,6 +39,18 @@ object DatabaseUtil {
 
     fun getTemplateFlow() = dao.getTemplateFlow()
 
+    /**
+     * alpha.6 shipped GIF-480 as an --exec template. This engine cannot run --exec at all, so
+     * rewrite that one body; anything the user edited themselves is left alone.
+     */
+    suspend fun repairObsoleteTemplates() {
+        getTemplateList()
+            .filter {
+                it.name == "GIF-480" && it.template.startsWith(TEMPLATE_GIF_480_OBSOLETE_PREFIX)
+            }
+            .forEach { updateTemplate(it.copy(template = TEMPLATE_GIF_480)) }
+    }
+
     fun getCookiesFlow() = dao.getCookieProfileFlow()
 
     fun getShortcuts() = dao.getOptionShortcuts()

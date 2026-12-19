@@ -181,8 +181,15 @@ const val RES_LOWEST = 7
 
 const val TEMPLATE_EXAMPLE = """--no-mtime -S "ext""""
 
+// yt-dlp's --exec always spawns a shell, and the Android python bundled by
+// youtubedl-android hardcodes /data/data/com.termux/files/usr/bin/sh in the bundled subprocess.py, so an
+// --exec template can never run here. yt-dlp's own VideoConvertor execs ffmpeg directly.
+// -an is required: yt-dlp passes "-map 0" and the gif muxer has no audio encoder.
 const val TEMPLATE_GIF_480 =
-    "--exec \"ffmpeg -hide_banner -loglevel error -i %(filepath)q -vf fps=15,scale=480:-2:flags=lanczos -loop 0 -y %(filepath)q.gif\""
+    "--no-mtime\n-k\n--recode-video gif\n" +
+        "--ppa \"VideoConvertor+ffmpeg:-an -vf fps=15,scale=480:-2:flags=lanczos,split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse\""
+
+const val TEMPLATE_GIF_480_OBSOLETE_PREFIX = "--exec \"ffmpeg"
 
 const val TEMPLATE_SHORTCUTS = "template_shortcuts"
 
