@@ -1,6 +1,9 @@
 package com.junkfood.seal.ui.page.settings.troubleshooting
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -16,6 +19,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,6 +48,15 @@ import com.junkfood.seal.util.UpdateUtil
 import com.junkfood.seal.util.YT_DLP_VERSION
 import com.junkfood.seal.util.makeToast
 import com.yausername.youtubedl_android.YoutubeDL
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import com.junkfood.seal.util.DiagLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -88,6 +101,66 @@ fun TroubleShootingPage(
 
                     Spacer(Modifier.height(8.dp))
                 }
+            }
+            item { PreferenceSubtitle(text = "诊断") }
+            item {
+                var report by remember { mutableStateOf(DiagLog.report()) }
+                var stages by remember { mutableStateOf(listOf<DiagLog.Stage>()) }
+                var testing by remember { mutableStateOf(false) }
+                var probeUrl by remember { mutableStateOf("") }
+                val clip = LocalClipboardManager.current
+                OutlinedCard(modifier = Modifier.padding(horizontal = 16.dp)) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        OutlinedTextField(
+                            value = probeUrl,
+                            onValueChange = { probeUrl = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            label = { Text("自检用链接（可留空）") },
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                enabled = !testing,
+                                onClick = {
+                                    testing = true
+                                    scope.launch {
+                                        stages = DiagLog.selfTest(probeUrl.trim().ifEmpty { null })
+                                        report = DiagLog.report()
+                                        testing = false
+                                    }
+                                },
+                            ) {
+                                Text(if (testing) "自检中…" else "自检")
+                            }
+                            OutlinedButton(onClick = { clip.setText(AnnotatedString(report)) }) {
+                                Text("复制报告")
+                            }
+                            OutlinedButton(onClick = { DiagLog.clear(); report = DiagLog.report(); stages = emptyList() }) {
+                                Text("清空")
+                            }
+                        }
+                        if (stages.isNotEmpty()) {
+                            Spacer(Modifier.height(12.dp))
+                            stages.forEach { st ->
+                                Text(
+                                    text = (if (st.ok) "✓ " else "✗ ") + st.name + " — " + st.detail,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color =
+                                        if (st.ok) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.error,
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            text = report,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontFamily = FontFamily.Monospace,
+                        )
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
             }
             item { PreferenceSubtitle(text = stringResource(R.string.update)) }
             item {
