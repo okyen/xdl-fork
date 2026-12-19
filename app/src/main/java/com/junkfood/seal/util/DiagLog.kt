@@ -69,11 +69,31 @@ object DiagLog {
         return "${rows.size} rows, domains=${domains.joinToString("|")}, keys=${names.joinToString(",")}, hasAuthCookie=$hasAuth"
     }
 
+    /**
+     * `version()` only reads the preference the self-updater writes, so a bundled engine
+     * reports nothing until we actually ask it.
+     */
+    private fun probeEngineVersion(): String? =
+        runCatching {
+            YoutubeDL.getInstance()
+                .execute(
+                    YoutubeDLRequest("https://example.com").apply { addOption("--version") },
+                    "diag-ver",
+                )
+                .out.trim()
+                .lines()
+                .firstOrNull()
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
+                ?.also { with(PreferenceUtil) { YT_DLP_VERSION.updateString(it) } }
+        }.getOrNull()
+
     fun report(): String {
         val ctx = App.context
         val engine = File(ctx.noBackupFilesDir, "youtubedl-android/yt-dlp/yt-dlp")
         val cookiesFile = ctx.getCookiesFile()
         val version = runCatching { YoutubeDL.getInstance().version(ctx) }.getOrNull()
+            ?: probeEngineVersion()
         val dlDir = VIDEO_DIRECTORY.getString("")
         return buildString {
             appendLine("== build")
