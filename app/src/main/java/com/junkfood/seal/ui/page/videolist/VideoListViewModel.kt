@@ -54,7 +54,9 @@ class VideoListViewModel : ViewModel() {
         }
 
     val filterSetFlow =
-        searchedVideoListFlow.map { infoList ->
+        // Must come from the unfiltered list: the chips select by index, so deriving this from
+        // the searched list made a chosen index silently point at another extractor.
+        videoListFlow.map { infoList ->
             mutableSetOf<String>().apply { infoList.forEach { this.add(it.extractor) } }
         }
 
