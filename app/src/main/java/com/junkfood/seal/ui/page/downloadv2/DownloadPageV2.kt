@@ -208,6 +208,7 @@ sealed interface UiAction {
 fun DownloadPageV2(
     modifier: Modifier = Modifier,
     onMenuOpen: (() -> Unit) = {},
+    bottomSpace: Dp = 0.dp,
     dialogViewModel: DownloadDialogViewModel,
     downloader: DownloaderV2 = koinInject(),
 ) {
@@ -249,6 +250,7 @@ fun DownloadPageV2(
 
     DownloadPageImplV2(
         modifier = modifier,
+        bottomSpace = bottomSpace,
         taskDownloadStateMap = downloader.getTaskStateMap(),
         downloadCallback = {
             view.slightHapticFeedback()
@@ -361,6 +363,7 @@ private const val HeaderSpacingDp = 28
 @Composable
 fun DownloadPageImplV2(
     modifier: Modifier = Modifier,
+    bottomSpace: Dp = 0.dp,
     taskDownloadStateMap: SnapshotStateMap<Task, Task.State>,
     downloadCallback: () -> Unit = {},
     onUrlSubmit: (String) -> Unit = {},
@@ -477,7 +480,7 @@ fun DownloadPageImplV2(
                     columns = GridCells.Adaptive(240.dp),
                     contentPadding =
                         windowInsetsPadding +
-                            PaddingValues(start = 20.dp, end = 20.dp, bottom = 80.dp),
+                            PaddingValues(start = 20.dp, end = 20.dp, bottom = 80.dp + bottomSpace),
                     horizontalArrangement = Arrangement.spacedBy(24.dp),
                 ) {
                     item(span = { GridItemSpan(maxLineSpan) }) {

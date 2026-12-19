@@ -113,7 +113,8 @@ object DiagLog {
 
     data class Stage(val name: String, val ok: Boolean, val detail: String)
 
-    suspend fun selfTest(url: String?): List<Stage> {
+    suspend fun selfTest(url: String?): List<Stage> =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         val ctx = App.context
         val out = mutableListOf<Stage>()
 
@@ -153,6 +154,6 @@ object DiagLog {
                 ) ?: "fail: ${res.exceptionOrNull()?.message?.take(140)}",
             )
         }
-        return out
+        out
     }
 }

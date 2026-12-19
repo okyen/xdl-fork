@@ -183,15 +183,14 @@ fun AppEntry(dialogViewModel: DownloadDialogViewModel) {
             },
         ) {
             NavHost(
-                modifier =
-                    Modifier.align(Alignment.Center)
-                        .padding(bottom = if (showBottomBar) 84.dp else 0.dp),
+                modifier = Modifier.align(Alignment.Center),
                 navController = navController,
                 startDestination = Route.HOME,
             ) {
                 animatedComposable(Route.HOME) {
                     DownloadPageV2(
                         dialogViewModel = dialogViewModel,
+                        bottomSpace = if (showBottomBar) 84.dp else 0.dp,
                         onMenuOpen = {
                             view.slightHapticFeedback()
                             scope.launch { drawerState.open() }
