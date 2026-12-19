@@ -1,6 +1,7 @@
 package com.junkfood.seal.ui.page.videolist
 
 import android.content.Context
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import androidx.compose.material3.SnackbarHostState
 import androidx.lifecycle.ViewModel
@@ -60,6 +61,29 @@ class VideoListViewModel : ViewModel() {
     val fileSizeMapFlow =
         videoListFlow.flowOn(Dispatchers.IO).map { list ->
             list.associate { it.id to it.videoPath.getFileSize() }
+        }
+
+    /**
+     * Duration is not stored, and probing it keeps old history rows working without a schema
+     * bump. SAF paths fail to resolve, which the caller renders as no badge.
+     */
+    val durationMapFlow =
+        videoListFlow.flowOn(Dispatchers.IO).map { list ->
+            list.associate { info ->
+                info.id to
+                    runCatching {
+                        val retriever = MediaMetadataRetriever()
+                        try {
+                            retriever.setDataSource(info.videoPath)
+                            retriever
+                                .extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                                ?.toLongOrNull()
+                                ?.let { (it / 1000).toInt() }
+                        } finally {
+                            runCatching { retriever.release() }
+                        }
+                    }.getOrNull()
+            }
         }
 
     fun clickVideoFilter() {

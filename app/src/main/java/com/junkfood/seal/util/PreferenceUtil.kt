@@ -93,6 +93,7 @@ const val CROP_ARTWORK = "crop_artwork"
 const val EMBED_THUMBNAIL = "embed_thumbnail"
 const val FORMAT_SELECTION = "format_selection"
 const val CLIPBOARD_MONITOR = "clipboard_monitor"
+const val HISTORY_CARD_VIEW = "history_card_view"
 const val FORK_BLUE_THEME_APPLIED = "fork_blue_theme_applied"
 const val VIDEO_CLIP = "video_clip"
 const val SHOW_SPONSOR_MSG = "sponsor_msg_v1"
@@ -224,6 +225,7 @@ private val StringPreferenceDefaults =
 private val BooleanPreferenceDefaults =
     mapOf(
         FORMAT_SELECTION to true,
+        HISTORY_CARD_VIEW to false,
         CONFIGURE to true,
         CELLULAR_DOWNLOAD to false,
         YT_DLP_AUTO_UPDATE to true,

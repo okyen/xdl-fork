@@ -161,6 +161,10 @@
     <string name="open_file">Open file</string>
     <string name="restart">Restart</string>
     <string name="status_error">Error</string>
+    <string name="copy">Copy</string>
+    <string name="open_source_post">Open original post</string>
+    <string name="card_view">Card view</string>
+    <string name="list_view">List view</string>
     <string name="copy_link">Copy link</string>
     <string name="copy_error_report">Copy report</string>
     <string name="video_resolution">Video resolution</string>

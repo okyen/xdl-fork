@@ -1,5 +1,6 @@
 package com.junkfood.seal.ui.page.videolist
 
+import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -29,7 +30,9 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.ModalBottomSheetValue
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.DriveFileMove
+import androidx.compose.material.icons.automirrored.outlined.List
 import androidx.compose.material.icons.outlined.DeleteSweep
+import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material.icons.outlined.Search
@@ -70,6 +73,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -93,6 +97,7 @@ import com.junkfood.seal.ui.component.BackButton
 import com.junkfood.seal.ui.component.CheckBoxItem
 import com.junkfood.seal.ui.component.ConfirmButton
 import com.junkfood.seal.ui.component.DismissButton
+import com.junkfood.seal.ui.component.MediaHistoryCard
 import com.junkfood.seal.ui.component.MediaListItem
 import com.junkfood.seal.ui.component.SealDialog
 import com.junkfood.seal.ui.component.SealSearchBar
@@ -101,8 +106,12 @@ import com.junkfood.seal.ui.svg.DynamicColorImageVectors
 import com.junkfood.seal.ui.svg.drawablevectors.videoSteaming
 import com.junkfood.seal.util.AUDIO_REGEX
 import com.junkfood.seal.util.FileUtil
+import com.junkfood.seal.util.HISTORY_CARD_VIEW
+import com.junkfood.seal.util.PreferenceUtil.getBoolean
+import com.junkfood.seal.util.PreferenceUtil.updateValue
 import com.junkfood.seal.util.ToastUtil
 import com.junkfood.seal.util.toFileSizeText
+import com.junkfood.seal.util.PreferenceUtil
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -156,9 +165,13 @@ fun VideoListPage(viewModel: VideoListViewModel = koinViewModel(), onNavigateBac
     val view = LocalView.current
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
+    val uriHandler = LocalUriHandler.current
 
     val fileSizeMap by
         viewModel.fileSizeMapFlow.collectAsStateWithLifecycle(initialValue = emptyMap())
+    val durationMap by
+        viewModel.durationMapFlow.collectAsStateWithLifecycle(initialValue = emptyMap())
+    var isCardView by remember { mutableStateOf(HISTORY_CARD_VIEW.getBoolean()) }
     val sheetState = rememberModalBottomSheetState(initialValue = ModalBottomSheetValue.Hidden)
     val hostState = remember { SnackbarHostState() }
 
@@ -310,6 +323,22 @@ fun VideoListPage(viewModel: VideoListViewModel = koinViewModel(), onNavigateBac
                                     contentDescription = stringResource(R.string.search),
                                 )
                             }
+                        }
+                        IconButton(
+                            onClick = {
+                                isCardView = !isCardView
+                                PreferenceUtil.updateValue(HISTORY_CARD_VIEW, isCardView)
+                            },
+                        ) {
+                            Icon(
+                                imageVector =
+                                    if (isCardView) Icons.AutoMirrored.Outlined.List
+                                    else Icons.Outlined.GridView,
+                                contentDescription =
+                                    stringResource(
+                                        if (isCardView) R.string.list_view else R.string.card_view
+                                    ),
+                            )
                         }
                         var expanded by remember { mutableStateOf(false) }
                         Box(modifier = Modifier.wrapContentSize(Alignment.TopEnd)) {
@@ -473,41 +502,99 @@ fun VideoListPage(viewModel: VideoListViewModel = koinViewModel(), onNavigateBac
                             exit = shrinkVertically() + fadeOut(),
                             enter = expandVertically() + fadeIn(),
                         ) {
-                            MediaListItem(
-                                modifier = Modifier,
-                                title = videoTitle,
-                                author = videoAuthor,
-                                thumbnailUrl = thumbnailUrl,
-                                videoPath = videoPath,
-                                videoFileSize = fileSizeMap.getOrElse(id) { 0L },
-                                videoUrl = videoUrl,
-                                isSelectEnabled = { isSelectEnabled },
-                                isSelected = { selectedItemIds.contains(id) },
-                                onSelect = {
-                                    if (selectedItemIds.contains(id)) selectedItemIds.remove(id)
-                                    else selectedItemIds.add(id)
-                                },
-                                onClick = {
-                                    FileUtil.openFile(path = videoPath) {
+                            if (isCardView) {
+                                MediaHistoryCard(
+                                    title = videoTitle,
+                                    author = videoAuthor,
+                                    thumbnailUrl = thumbnailUrl,
+                                    videoPath = videoPath,
+                                    videoFileSize = fileSizeMap.getOrElse(id) { 0L },
+                                    duration = durationMap[id],
+                                    onClick = {
+                                        FileUtil.openFile(path = videoPath) {
+                                            ToastUtil.makeToastSuspend(
+                                                App.context.getString(R.string.file_unavailable)
+                                            )
+                                        }
+                                    },
+                                    onCopyLink = {
+                                        clipboardManager.setText(AnnotatedString(videoUrl))
                                         ToastUtil.makeToastSuspend(
-                                            App.context.getString(R.string.file_unavailable)
+                                            App.context.getString(R.string.link_copied)
                                         )
-                                    }
-                                },
-                                onLongClick = {
-                                    isSelectEnabled = true
-                                    selectedItemIds.add(id)
-                                },
-                                onShowContextMenu = {
-                                    view.slightHapticFeedback()
-                                    currentVideoInfo = info
-                                    scope.launch {
-                                        showBottomSheet = true
-                                        delay(50)
-                                        sheetState.show()
-                                    }
-                                },
-                            )
+                                    },
+                                    onOpenSource = { uriHandler.openUri(videoUrl) },
+                                    onShare = {
+                                        FileUtil.createIntentForSharingFile(videoPath)
+                                            ?.runCatching {
+                                                context.startActivity(
+                                                    Intent.createChooser(
+                                                        this,
+                                                        context.getString(R.string.share),
+                                                    )
+                                                )
+                                            }
+                                    },
+                                    onDelete = {
+                                        currentVideoInfo = info
+                                        showRemoveDialog = true
+                                    },
+                                    onLongClick = {
+                                        isSelectEnabled = true
+                                        selectedItemIds.add(id)
+                                    },
+                                    onShowContextMenu = {
+                                        view.slightHapticFeedback()
+                                        currentVideoInfo = info
+                                        scope.launch {
+                                            showBottomSheet = true
+                                            delay(50)
+                                            sheetState.show()
+                                        }
+                                    },
+                                    isSelectEnabled = { isSelectEnabled },
+                                    isSelected = { selectedItemIds.contains(id) },
+                                    onSelect = {
+                                        if (selectedItemIds.contains(id)) selectedItemIds.remove(id)
+                                        else selectedItemIds.add(id)
+                                    },
+                                )
+                            } else
+                                MediaListItem(
+                                    modifier = Modifier,
+                                    title = videoTitle,
+                                    author = videoAuthor,
+                                    thumbnailUrl = thumbnailUrl,
+                                    videoPath = videoPath,
+                                    videoFileSize = fileSizeMap.getOrElse(id) { 0L },
+                                    videoUrl = videoUrl,
+                                    isSelectEnabled = { isSelectEnabled },
+                                    isSelected = { selectedItemIds.contains(id) },
+                                    onSelect = {
+                                        if (selectedItemIds.contains(id)) selectedItemIds.remove(id)
+                                        else selectedItemIds.add(id)
+                                    },
+                                    onClick = {
+                                        FileUtil.openFile(path = videoPath) {
+                                            ToastUtil.makeToastSuspend(
+                                                App.context.getString(R.string.file_unavailable)
+                                            )
+                                        }
+                                    },
+                                    onLongClick = {
+                                        isSelectEnabled = true
+                                        selectedItemIds.add(id)
+                                    },
+                                    onShowContextMenu = {
+                                        view.slightHapticFeedback()
+                                        currentVideoInfo = info
+                                        scope.launch {
+                                            showBottomSheet = true
+                                            delay(50)
+                                            sheetState.show()
+                                        }
+                                    },
+                                )
                         }
                     }
                 }

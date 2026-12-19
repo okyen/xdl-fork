@@ -154,6 +154,10 @@
     <string name="downloading_indicator_text">正在下載…</string>
     <string name="status_canceled">已取消</string>
     <string name="task_canceled">已取消下載任務</string>
+    <string name="copy">複製</string>
+    <string name="open_source_post">打開原帖</string>
+    <string name="card_view">卡片檢視</string>
+    <string name="list_view">清單檢視</string>
     <string name="copy_link">複製連結</string>
     <string name="copy_error_report">複製報告</string>
     <string name="concurrent_download_desc">以更多執行緒下載 M3U8/MPD 影片</string>
