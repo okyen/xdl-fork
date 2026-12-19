@@ -46,7 +46,7 @@ fun WelcomeDialog(
         showWelcomeDialog = false
         onManualDismiss()
     }
-    if (showWelcomeDialog > 0 || show)
+    if (showWelcomeDialog || show)
         AlertDialog(
             onDismissRequest = onDismissRequest,
             dismissButton = {
