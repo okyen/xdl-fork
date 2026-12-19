@@ -316,13 +316,14 @@ jobs:
           DRAFT: ${{ needs.build.outputs.draft }}
         run: |
           set -euo pipefail
-          # The in-app updater fetches a fixed asset name, so publish exactly that name.
-          if [ ! -f out/Seal-ZJL-arm64-v8a.apk ]; then
-            src="$(ls out/*generic-release*.apk 2>/dev/null | head -1 || true)"
-            if [ -z "$src" ]; then echo "no arm64 APK found to rename" >&2; exit 1; fi
-            cp "$src" out/Seal-ZJL-arm64-v8a.apk
-            echo "Published asset Seal-ZJL-arm64-v8a.apk from $src"
-          fi
+          # The in-app updater fetches one fixed asset name. Builds up to alpha.8 ask for the
+          # Seal-ZJL name and alpha.9 onwards for Seal-okyen, so ship both from the same APK.
+          src="$(ls out/*generic-release*.apk 2>/dev/null | head -1 || true)"
+          if [ -z "$src" ]; then echo "no arm64 APK found to rename" >&2; exit 1; fi
+          for name in Seal-okyen-arm64-v8a.apk Seal-ZJL-arm64-v8a.apk; do
+            [ -f "out/$name" ] || cp "$src" "out/$name"
+            echo "Published asset $name from $src"
+          done
           args=( "$TAG" out/*.apk --title "$TAG" --target "$GITHUB_SHA"
                  --notes "Signed build from ${GITHUB_SHA:0:7} · run #${GITHUB_RUN_NUMBER} · workflow ${GITHUB_WORKFLOW}" )
           # Deliberately NOT --prerelease: github.com/<repo>/releases/latest skips prereleases,

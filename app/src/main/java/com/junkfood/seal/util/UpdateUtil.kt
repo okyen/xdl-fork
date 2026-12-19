@@ -40,7 +40,7 @@ object UpdateUtil {
     private const val REPO = "xdl-fork"
     // Fixed asset name: the release tag is read from the /releases/latest redirect, so no
     // api.github.com quota is spent and the download URL can be built without listing assets.
-    private const val FORK_ASSET_NAME = "Seal-ZJL-arm64-v8a.apk"
+    private const val FORK_ASSET_NAME = "Seal-okyen-arm64-v8a.apk"
     private const val ARM64 = "arm64-v8a"
     private const val ARM32 = "armeabi-v7a"
     private const val X86 = "x86"
