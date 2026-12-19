@@ -234,7 +234,13 @@ fun SuggestedFormatItem(
 
     val tbrText = totalTbr.toBitrateText()
 
-    val firstLineText = connectWithDelimiter(fileSizeText, tbrText, delimiter = " ")
+    val firstLineText =
+        connectWithDelimiter(
+            fileSizeText,
+            tbrText,
+            duration.toInt().takeIf { it > 0 }?.toDurationText().orEmpty(),
+            delimiter = " ",
+        )
 
     val vcodecText = videoInfo.vcodec?.substringBefore(delimiter = ".") ?: ""
     val acodecText = videoInfo.acodec?.substringBefore(delimiter = ".") ?: ""
@@ -286,7 +292,13 @@ fun FormatItem(
         val fileSize = fileSize ?: fileSizeApprox ?: (tbr?.times(duration * 125))
         val fileSizeText = fileSize.toFileSizeText()
 
-        val firstLineText = connectWithDelimiter(fileSizeText, tbrText, delimiter = " ")
+        val firstLineText =
+            connectWithDelimiter(
+                fileSizeText,
+                tbrText,
+                duration.toInt().takeIf { it > 0 }?.toDurationText().orEmpty(),
+                delimiter = " ",
+            )
 
         val secondLineText = connectWithDelimiter(ext, codec, delimiter = " ").uppercase()
 

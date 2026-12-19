@@ -1,6 +1,8 @@
 package com.junkfood.seal.ui.page
 
+import android.app.Activity
 import android.webkit.CookieManager
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,7 +21,9 @@ import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -73,6 +77,7 @@ import com.junkfood.seal.ui.page.settings.network.NetworkPreferences
 import com.junkfood.seal.ui.page.settings.network.WebViewPage
 import com.junkfood.seal.ui.page.settings.troubleshooting.TroubleShootingPage
 import com.junkfood.seal.ui.page.videolist.VideoListPage
+import com.junkfood.seal.util.makeToast
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 
@@ -126,8 +131,20 @@ fun AppEntry(dialogViewModel: DownloadDialogViewModel) {
         }
     }
 
+    var lastBackAt by remember { mutableLongStateOf(0L) }
+    BackHandler(enabled = currentRoute == Route.HOME) {
+        val now = System.currentTimeMillis()
+        if (now - lastBackAt < 2000L) {
+            (context as? Activity)?.finish()
+        } else {
+            lastBackAt = now
+            context.makeToast(R.string.press_again_to_exit)
+        }
+    }
+
+    // The navigation rail only exists for Expanded windows, so the bar owns compact+medium.
     val showBottomBar =
-        windowWidth == WindowWidthSizeClass.Compact &&
+        windowWidth != WindowWidthSizeClass.Expanded &&
             (currentRoute == Route.HOME || currentRoute == Route.DOWNLOADS)
 
     val navigateTop: (String) -> Unit = { route ->

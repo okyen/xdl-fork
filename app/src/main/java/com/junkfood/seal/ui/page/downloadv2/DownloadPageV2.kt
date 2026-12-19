@@ -3,6 +3,9 @@ package com.junkfood.seal.ui.page.downloadv2
 import android.content.Intent
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
@@ -251,6 +254,10 @@ fun DownloadPageV2(
             view.slightHapticFeedback()
             dialogViewModel.postAction(Action.ShowSheet())
         },
+        onUrlSubmit = { url ->
+            view.slightHapticFeedback()
+            dialogViewModel.postAction(Action.ShowSheet(listOf(url)))
+        },
         onMenuOpen = onMenuOpen,
     ) { task, action ->
         view.slightHapticFeedback()
@@ -356,6 +363,7 @@ fun DownloadPageImplV2(
     modifier: Modifier = Modifier,
     taskDownloadStateMap: SnapshotStateMap<Task, Task.State>,
     downloadCallback: () -> Unit = {},
+    onUrlSubmit: (String) -> Unit = {},
     onMenuOpen: (() -> Unit) = {},
     onActionPost: (Task, UiAction) -> Unit,
 ) {
@@ -472,6 +480,10 @@ fun DownloadPageImplV2(
                             PaddingValues(start = 20.dp, end = 20.dp, bottom = 80.dp),
                     horizontalArrangement = Arrangement.spacedBy(24.dp),
                 ) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        PasteField(onSubmit = onUrlSubmit)
+                    }
+
                     if (filteredMap.isNotEmpty()) {
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             val videoCount =
@@ -598,7 +610,7 @@ private fun HeaderCompact(modifier: Modifier = Modifier, onMenuOpen: () -> Unit)
         }
         Spacer(modifier = Modifier.width(4.dp))
         Text(
-            stringResource(R.string.download_queue),
+            stringResource(R.string.app_name),
             style =
                 MaterialTheme.typography.titleLarge.copy(
                     fontSize = 20.sp,
@@ -613,11 +625,59 @@ private fun HeaderExpanded(modifier: Modifier = Modifier) {
     Row(modifier = modifier.height(64.dp), verticalAlignment = Alignment.CenterVertically) {
         Spacer(modifier = Modifier.width(4.dp))
         Text(
-            stringResource(R.string.download_queue),
+            stringResource(R.string.app_name),
             style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Medium),
         )
     }
     Spacer(Modifier.height(4.dp))
+}
+
+@Composable
+private fun PasteField(onSubmit: (String) -> Unit) {
+    val context = LocalContext.current
+    val clipboard = remember {
+        context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+    }
+    var text by rememberSaveable { mutableStateOf("") }
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        OutlinedTextField(
+            value = text,
+            onValueChange = { text = it },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            label = { Text(stringResource(R.string.paste_msg)) },
+        )
+        Spacer(Modifier.height(8.dp))
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            FilledTonalButton(
+                onClick = {
+                    val clip =
+                        clipboard?.primaryClip
+                            ?.takeIf { it.itemCount > 0 }
+                            ?.getItemAt(0)
+                            ?.text
+                            ?.toString()
+                            ?.trim()
+                            .orEmpty()
+                    if (clip.isNotEmpty()) {
+                        text = clip
+                    } else {
+                        context.makeToast(R.string.paste_fail_msg)
+                    }
+                },
+            ) {
+                Text(stringResource(R.string.paste))
+            }
+            Spacer(Modifier.width(8.dp))
+            Button(
+                enabled = text.isNotBlank(),
+                onClick = { if (text.isNotBlank()) onSubmit(text.trim()) },
+            ) {
+                Text(stringResource(R.string.download))
+            }
+        }
+    }
 }
 
 @Composable
