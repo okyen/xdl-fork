@@ -110,6 +110,7 @@ fun AppEntry(dialogViewModel: DownloadDialogViewModel) {
     }
 
     val sheetValue by dialogViewModel.sheetValueFlow.collectAsStateWithLifecycle()
+    val selectionState by dialogViewModel.selectionStateFlow.collectAsStateWithLifecycle()
     val currentRoute = navController.currentBackStackEntryAsState().value?.destination?.route
 
     LaunchedEffect(sheetState, sheetValue, currentRoute) {
@@ -147,6 +148,7 @@ fun AppEntry(dialogViewModel: DownloadDialogViewModel) {
         windowWidth != WindowWidthSizeClass.Expanded &&
             (currentRoute == Route.HOME || currentRoute == Route.DOWNLOADS) &&
         sheetValue != DownloadDialogViewModel.SheetValue.Expanded
+            && selectionState !is DownloadDialogViewModel.SelectionState.FormatSelection
 
     val navigateTop: (String) -> Unit = { route ->
         if (currentRoute != route) {
