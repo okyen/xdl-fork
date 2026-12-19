@@ -18,7 +18,18 @@ val keystorePropertiesFile: File = rootProject.file("keystore.properties")
 
 val splitApks = !project.hasProperty("noSplits")
 
+fun gitVar(args: String): String =
+    providers.exec {
+        setCommandLine(listOf("git") + args.split(" "))
+        isIgnoreExitValue = true
+    }.standardOutput.asText.get().trim()
+
+val gitSha = runCatching { gitVar("rev-parse --short HEAD") }.getOrDefault("unknown")
+val gitDirty = runCatching { gitVar("status --porcelain").isNotEmpty() }.getOrDefault(false)
+
+
 val abiFilterList = (properties["ABI_FILTERS"] as String).split(';')
+val abiList = abiFilterList.joinToString("+")
 
 val abiCodes = mapOf("armeabi-v7a" to 1, "arm64-v8a" to 2, "x86" to 3, "x86_64" to 4)
 
@@ -71,6 +82,9 @@ android {
         versionCode = 200_000_150
         check(versionCode == currentVersionCode)
 
+        buildConfigField("String", "GIT_SHA", "\"$gitSha\"")
+        buildConfigField("Boolean", "GIT_DIRTY", "$gitDirty")
+        buildConfigField("String", "ABI_LIST", "\"$abiList\"")
         versionName = baseVersionName
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }

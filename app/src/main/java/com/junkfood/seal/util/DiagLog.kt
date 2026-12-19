@@ -1,0 +1,158 @@
+package com.junkfood.seal.util
+
+import com.junkfood.seal.App
+import com.junkfood.seal.BuildConfig
+import com.junkfood.seal.util.FileUtil.getCookiesFile
+import com.junkfood.seal.util.PreferenceUtil.getBoolean
+import com.junkfood.seal.util.PreferenceUtil.getLong
+import com.junkfood.seal.util.PreferenceUtil.getString
+import com.yausername.youtubedl_android.YoutubeDL
+import java.io.File
+import java.security.MessageDigest
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * Local-only diagnostics: a rolling plaintext journal of yt-dlp invocations plus a report
+ * builder and a staged self test. Deliberately unencrypted and never uploaded - the whole
+ * point is that the owner can paste it into a chat and have it be readable.
+ */
+object DiagLog {
+
+    private const val MAX_LINES = 200
+    private val stamp = SimpleDateFormat("MM-dd HH:mm:ss", Locale.US)
+
+    private val dir: File get() = File(App.context.filesDir, "logs")
+    private val journal: File get() = File(dir, "diag.txt")
+
+    private fun redact(text: String): String =
+        text
+            .replace(Regex("--cookies(?:[= ][^\\s\"]+)?"), "--cookies <file>")
+            .replace(Regex("(auth_token|ct0|_twitter_sess|guest_id)=([^&;\\s\"=]{4,})"), "$1=<redacted>")
+            .replace(Regex("(?i)user-agent:?\\s*[^\\n;\"]{6,}"), "user-agent=<set>")
+
+    fun record(kind: String, detail: String) {
+        runCatching {
+            dir.mkdirs()
+            if (journal.length() > 256_000) {
+                val kept = journal.readLines().takeLast(MAX_LINES / 2)
+                journal.writeText(kept.joinToString("\n") + "\n")
+            }
+            journal.appendText("${stamp.format(Date())} [$kind] ${redact(detail)}\n")
+        }
+    }
+
+    fun tail(lines: Int = 25): List<String> =
+        runCatching { journal.readLines().takeLast(lines) }.getOrDefault(emptyList())
+
+    fun clear() {
+        runCatching { journal.delete() }
+    }
+
+    private fun md5Prefix(file: File): String =
+        runCatching {
+            MessageDigest.getInstance("MD5").digest(file.readBytes()).joinToString("") { "%02x".format(it) }
+                .take(8)
+        }.getOrDefault("?")
+
+    private fun cookieSummary(): String {
+        val imported = DownloadUtil.getImportedCookiesFile(App.context)
+        if (!imported.isFile) return "no imported file"
+        val rows = runCatching {
+            imported.readLines().filter { !it.startsWith("#") && it.split("\t").size >= 7 }
+        }.getOrDefault(emptyList())
+        val domains = rows.mapNotNull { it.split("\t").getOrNull(0) }.distinct()
+        val names = rows.mapNotNull { it.split("\t").getOrNull(5) }.distinct()
+        val hasAuth = names.contains("auth_token")
+        return "${rows.size} rows, domains=${domains.joinToString("|")}, keys=${names.joinToString(",")}, auth_token=$hasAuth"
+    }
+
+    fun report(): String {
+        val ctx = App.context
+        val engine = File(ctx.noBackupFilesDir, "youtubedl-android/yt-dlp/yt-dlp")
+        val cookiesFile = ctx.getCookiesFile()
+        val version = runCatching { YoutubeDL.getInstance().version(ctx) }.getOrNull()
+        val dlDir = VIDEO_DIRECTORY.getString("")
+        return buildString {
+            appendLine("== build")
+            appendLine("  version   : ${App.packageInfo.versionName} (${App.packageInfo.versionCode})")
+            appendLine("  commit    : ${BuildConfig.GIT_SHA}${if (BuildConfig.GIT_DIRTY) " (dirty)" else ""}")
+            appendLine("  abi       : ${BuildConfig.ABI_LIST}")
+            appendLine("  android   : ${android.os.Build.VERSION.RELEASE} (sdk ${android.os.Build.VERSION.SDK_INT})")
+            appendLine("  device    : ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}")
+            appendLine("== engine")
+            appendLine("  version   : ${version ?: "unknown"}")
+            appendLine("  file      : ${if (engine.isFile) engine.length() else "missing"} bytes, md5=${if (engine.isFile) md5Prefix(engine) else "-"}")
+            appendLine("  autoUpdate: ${YT_DLP_AUTO_UPDATE.getBoolean()}")
+            appendLine("  lastUpdate: ${YT_DLP_UPDATE_TIME.getLong()}")
+            appendLine("== session")
+            appendLine("  cookiesPref: ${COOKIES.getBoolean()}")
+            appendLine("  imported   : ${if (DownloadUtil.getImportedCookiesFile(ctx).isFile) DownloadUtil.getImportedCookiesFile(ctx).length().toString() + " B" else "absent"}")
+            appendLine("  contents   : ${cookieSummary()}")
+            appendLine("  materialized: ${if (cookiesFile.isFile) cookiesFile.length().toString() + " B" else "absent"}")
+            appendLine("  userAgent  : ${if (USER_AGENT.getBoolean()) USER_AGENT_STRING.getString("").take(40) else "off"}")
+            appendLine("  proxy      : ${PROXY.getBoolean()} ${PROXY_URL.getString("").isNotEmpty()}")
+            appendLine("  forceIPv4  : ${FORCE_IPV4.getBoolean()}")
+            appendLine("  clipboard  : ${CLIPBOARD_MONITOR.getBoolean()}")
+            appendLine("  sorting    : ${FORMAT_SORTING.getBoolean()} / ${SORTING_FIELDS.getString("")}")
+            appendLine("== storage")
+            appendLine("  dir       : ${if (dlDir.isEmpty()) "(default)" else dlDir}")
+            val free = runCatching {
+                val probe =
+                    dlDir.ifEmpty { ctx.getExternalFilesDir(null)?.absolutePath ?: ctx.filesDir.absolutePath }
+                val parent = File(probe).parent ?: probe
+                val fs = android.os.StatFs(parent)
+                fs.availableBlocksLong * fs.blockSizeLong / 1048576
+            }.getOrDefault(-1L)
+            appendLine("  free      : $free MiB")
+            appendLine("== last ${tail(15).size} journal lines")
+            tail(15).forEach { appendLine("  $it") }
+        }
+    }
+
+    data class Stage(val name: String, val ok: Boolean, val detail: String)
+
+    suspend fun selfTest(url: String?): List<Stage> {
+        val ctx = App.context
+        val out = mutableListOf<Stage>()
+
+        val version = runCatching { YoutubeDL.getInstance().version(ctx) }.getOrNull()
+        out += Stage("engine runs", !version.isNullOrBlank(), version ?: "no version returned")
+
+        val net =
+            runCatching {
+                val conn = java.net.URL("https://x.com/robots.txt").openConnection() as java.net.HttpURLConnection
+                conn.connectTimeout = 12_000
+                conn.readTimeout = 12_000
+                conn.responseCode.also { conn.disconnect() }
+            }
+        out += Stage(
+            "x.com reachable",
+            net.isSuccess && net.getOrDefault(0) in 200..499,
+            net.fold({ "HTTP $it" }, { "fail: ${it.javaClass.simpleName}: ${it.message?.take(60)}" }),
+        )
+
+        val imported = DownloadUtil.getImportedCookiesFile(ctx)
+        val materialized = ctx.getCookiesFile()
+        out += Stage(
+            "cookies loaded",
+            COOKIES.getBoolean() && materialized.isFile,
+            "pref=${COOKIES.getBoolean()} imported=${imported.isFile} cookies.txt=${materialized.length()}",
+        )
+
+        if (!url.isNullOrBlank()) {
+            val res = runCatching { DownloadUtil.fetchVideoInfoFromUrl(url) }
+            val inner = res.getOrNull()
+            out += Stage(
+                "parse $url",
+                inner?.isSuccess == true,
+                inner?.fold(
+                    { "ok: ${it.title?.take(30)} / ${it.formats?.size ?: 0} formats" },
+                    { "fail: ${it.message?.take(140)}" },
+                ) ?: "fail: ${res.exceptionOrNull()?.message?.take(140)}",
+            )
+        }
+        return out
+    }
+}

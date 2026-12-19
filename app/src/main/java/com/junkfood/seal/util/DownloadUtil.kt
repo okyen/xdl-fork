@@ -133,9 +133,12 @@ object DownloadUtil {
         taskKey: String? = null,
     ): Result<VideoInfo> =
         request.runCatching {
+            DiagLog.record("fetch", buildCommand().joinToString(" "))
             val response: YoutubeDLResponse =
                 YoutubeDL.getInstance().execute(request, taskKey, null)
-            jsonFormat.decodeFromString(response.out)
+            jsonFormat.decodeFromString<VideoInfo>(response.out)
+        }.onFailure {
+            DiagLog.record("fetch_fail", "${it.javaClass.simpleName}: ${it.message}")
         }
 
     @CheckResult
@@ -813,10 +816,12 @@ object DownloadUtil {
                     for (s in request.buildCommand()) Log.d(TAG, s)
                 }
                 .runCatching {
+                    DiagLog.record("download", buildCommand().joinToString(" "))
                     YoutubeDL.getInstance()
                         .execute(request = this, processId = taskId, callback = progressCallback)
                 }
                 .onFailure { th ->
+                    DiagLog.record("download_fail", "${th.javaClass.simpleName}: ${th.message}")
                     return if (
                         sponsorBlock &&
                             th.message?.contains("Unable to communicate with SponsorBlock API") ==
@@ -924,8 +929,11 @@ object DownloadUtil {
             }
 
         return runCatching {
+            DiagLog.record("command", request.buildCommand().joinToString(" "))
             YoutubeDL.getInstance()
                 .execute(request = request, processId = taskId, callback = progressCallback)
+        }.onFailure {
+            DiagLog.record("command_fail", "${it.javaClass.simpleName}: ${it.message}")
         }
     }
 
