@@ -68,7 +68,7 @@ on:
         description: "Keep the created Release as DRAFT (not publicly linkable)"
         type: boolean
         required: false
-        default: true
+        default: false
       arm64_only:
         description: "One arm64-v8a APK (-PnoSplits) instead of 5 ABI-split APKs"
         type: boolean
@@ -316,12 +316,18 @@ jobs:
           DRAFT: ${{ needs.build.outputs.draft }}
         run: |
           set -euo pipefail
+          # The in-app updater fetches a fixed asset name, so publish exactly that name.
+          if [ ! -f out/Seal-ZJL-arm64-v8a.apk ]; then
+            src="$(ls out/*generic-release*.apk 2>/dev/null | head -1 || true)"
+            if [ -z "$src" ]; then echo "no arm64 APK found to rename" >&2; exit 1; fi
+            cp "$src" out/Seal-ZJL-arm64-v8a.apk
+            echo "Published asset Seal-ZJL-arm64-v8a.apk from $src"
+          fi
           args=( "$TAG" out/*.apk --title "$TAG" --target "$GITHUB_SHA"
                  --notes "Signed build from ${GITHUB_SHA:0:7} · run #${GITHUB_RUN_NUMBER} · workflow ${GITHUB_WORKFLOW}" )
-          case "$TAG" in
-            *alpha*|*beta*|*rc*) args+=( --prerelease ) ;;
-          esac
-          if [ "$DRAFT" = "true" ]; then args+=( --draft ); else args+=( --latest=false ); fi
+          # Deliberately NOT --prerelease: github.com/<repo>/releases/latest skips prereleases,
+          # and the app reads its version from that redirect instead of the rate-limited API.
+          if [ "$DRAFT" = "true" ]; then args+=( --draft ); fi
           gh release create "${args[@]}"
           echo "Created release $TAG (draft=$DRAFT)"
 

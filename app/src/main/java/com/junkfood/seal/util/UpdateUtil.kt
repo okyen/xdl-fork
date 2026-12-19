@@ -10,6 +10,7 @@ import com.junkfood.seal.App
 import com.junkfood.seal.App.Companion.context
 import com.junkfood.seal.R
 import com.junkfood.seal.util.FileUtil.getFileProvider
+import com.junkfood.seal.util.PreferenceUtil.getBoolean
 import com.junkfood.seal.util.PreferenceUtil.getInt
 import com.junkfood.seal.util.PreferenceUtil.getString
 import com.junkfood.seal.util.PreferenceUtil.updateLong
@@ -35,8 +36,11 @@ import okhttp3.ResponseBody
 
 object UpdateUtil {
 
-    private const val OWNER = "JunkFood02"
-    private const val REPO = "Seal"
+    private const val OWNER = "okyen"
+    private const val REPO = "xdl-fork"
+    // Fixed asset name: the release tag is read from the /releases/latest redirect, so no
+    // api.github.com quota is spent and the download URL can be built without listing assets.
+    private const val FORK_ASSET_NAME = "Seal-ZJL-arm64-v8a.apk"
     private const val ARM64 = "arm64-v8a"
     private const val ARM32 = "armeabi-v7a"
     private const val X86 = "x86"
@@ -44,6 +48,27 @@ object UpdateUtil {
     private const val TAG = "UpdateUtil"
 
     private val client = OkHttpClient()
+
+    private fun proxyConfig(): java.net.Proxy? {
+        if (!PROXY.getBoolean()) return null
+        return runCatching {
+            val u = java.net.URI(PROXY_URL.getString(""))
+            val port = if (u.port > 0) u.port else 8080
+            val type =
+                if (u.scheme?.startsWith("socks") == true) java.net.Proxy.Type.SOCKS
+                else java.net.Proxy.Type.HTTP
+            java.net.Proxy(type, java.net.InetSocketAddress(u.host, port))
+        }.getOrNull()
+    }
+
+    private val probeClient: OkHttpClient
+        get() =
+            OkHttpClient.Builder()
+                .followRedirects(false)
+                .followSslRedirects(false)
+                .proxy(proxyConfig())
+                .connectTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+                .build()
     private val requestForLatestRelease =
         Request.Builder()
             .url("https://api.github.com/repos/${OWNER}/${REPO}/releases/latest")
@@ -108,22 +133,35 @@ object UpdateUtil {
                 }
         }
 
-    private fun getLatestRelease(): Release =
-        client.newCall(requestForReleases).execute().body.use {
-            val releaseList = jsonFormat.decodeFromString<List<Release>>(it.string())
-            val stable = UPDATE_CHANNEL.getInt() == STABLE
-            val latestRelease =
-                releaseList
-                    .filter { if (stable) it.name.toVersion() is Version.Stable else true }
-                    .maxByOrNull { it.name.toVersion() } ?: throw Exception("null response")
-            latestRelease
-        }
+    /**
+     * Reads the newest release tag from the HTML redirect instead of the GitHub API:
+     * api.github.com is rate limited to 60 unauthenticated requests per hour per egress IP,
+     * which is what made the yt-dlp auto-update fail on shared connections.
+     */
+    private fun latestTag(): String? =
+        runCatching {
+            probeClient
+                .newCall(
+                    Request.Builder()
+                        .url("https://github.com/$OWNER/$REPO/releases/latest")
+                        .build(),
+                )
+                .execute()
+                .use { response ->
+                    val location = response.header("location") ?: return@use null
+                    val idx = location.indexOf("/tag/")
+                    if (idx < 0) null else location.substring(idx + 5).trim('/', ' ')
+                }
+        }.getOrNull()
 
     fun checkForUpdate(context: Context = App.context): Release? {
-        val currentVersion = context.getCurrentVersion()
-        val latestRelease = getLatestRelease()
-        val latestVersion = latestRelease.name.toVersion()
-        return if (currentVersion < latestVersion) latestRelease else null
+        val tag = latestTag() ?: return null
+        val latestVersion = tag.toVersion()
+        return if (context.getCurrentVersion() < latestVersion) {
+            Release(name = tag, tagName = tag, body = "点击更新以安装 $tag")
+        } else {
+            null
+        }
     }
 
     private fun Context.getCurrentVersion(): Version =
@@ -192,15 +230,10 @@ object UpdateUtil {
                 }
             }
 
-            val abiList = Build.SUPPORTED_ABIS
-            val preferredArch = abiList.firstOrNull() ?: return@withContext emptyFlow()
-
+            val tag = (release.tagName ?: release.name)?.trim().orEmpty()
+            if (tag.isEmpty()) return@withContext emptyFlow()
             val targetUrl =
-                release.assets
-                    ?.find {
-                        return@find it.name?.contains(preferredArch) ?: false
-                    }
-                    ?.browserDownloadUrl ?: return@withContext emptyFlow()
+                "https://github.com/$OWNER/$REPO/releases/download/$tag/$FORK_ASSET_NAME"
             val request = Request.Builder().url(targetUrl).build()
             try {
                 val response = client.newCall(request).execute()
