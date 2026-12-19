@@ -145,7 +145,8 @@ fun AppEntry(dialogViewModel: DownloadDialogViewModel) {
     // The navigation rail only exists for Expanded windows, so the bar owns compact+medium.
     val showBottomBar =
         windowWidth != WindowWidthSizeClass.Expanded &&
-            (currentRoute == Route.HOME || currentRoute == Route.DOWNLOADS)
+            (currentRoute == Route.HOME || currentRoute == Route.DOWNLOADS) &&
+        sheetValue != DownloadDialogViewModel.SheetValue.Expanded
 
     val navigateTop: (String) -> Unit = { route ->
         if (currentRoute != route) {
