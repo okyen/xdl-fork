@@ -7,6 +7,7 @@ import com.junkfood.seal.util.PreferenceUtil.getBoolean
 import com.junkfood.seal.util.PreferenceUtil.getLong
 import com.junkfood.seal.util.PreferenceUtil.getString
 import com.yausername.youtubedl_android.YoutubeDL
+import com.yausername.youtubedl_android.YoutubeDLRequest
 import java.io.File
 import java.security.MessageDigest
 import java.text.SimpleDateFormat
@@ -84,6 +85,7 @@ object DiagLog {
             appendLine("== engine")
             appendLine("  version   : ${version ?: "unknown"}")
             appendLine("  file      : ${if (engine.isFile) engine.length() else "missing"} bytes, md5=${if (engine.isFile) md5Prefix(engine) else "-"}")
+            appendLine("  abi       : ${abiProbe()}")
             appendLine("  autoUpdate: ${YT_DLP_AUTO_UPDATE.getBoolean()}")
             appendLine("  lastUpdate: ${YT_DLP_UPDATE_TIME.getLong()}")
             appendLine("== session")
@@ -111,6 +113,20 @@ object DiagLog {
         }
     }
 
+    private fun Throwable.detail(): String =
+        generateSequence<Throwable>(this) { it.cause }
+            .joinToString(" <- ") { "${it.javaClass.simpleName}: ${it.message}" }
+            .take(400)
+
+    private fun abiProbe(): String {
+        val device = android.os.Build.SUPPORTED_ABIS?.firstOrNull() ?: "?"
+        val nativeDir = App.context.applicationInfo.nativeLibraryDir ?: ""
+        val extracted = nativeDir.substringAfterLast('/')
+        val hasPy = runCatching { File(nativeDir, "libpython.so").isFile }.getOrDefault(false)
+        return "device=$device app=$extracted libpython=$hasPy" +
+            if (device != extracted && device.startsWith("x86")) " <- ABI mismatch, needs translation" else ""
+    }
+
     data class Stage(val name: String, val ok: Boolean, val detail: String)
 
     suspend fun selfTest(url: String?): List<Stage> =
@@ -118,8 +134,20 @@ object DiagLog {
         val ctx = App.context
         val out = mutableListOf<Stage>()
 
-        val version = runCatching { YoutubeDL.getInstance().version(ctx) }.getOrNull()
-        out += Stage("engine runs", !version.isNullOrBlank(), version ?: "no version returned")
+        val cached = runCatching { YoutubeDL.getInstance().version(ctx) }.getOrNull()
+        val probe =
+            runCatching {
+                YoutubeDL.getInstance()
+                    .execute(YoutubeDLRequest("https://example.com").apply { addOption("--version") }, "diag-probe")
+                    .out
+                    .trim()
+            }
+        out +=
+            Stage(
+                "engine executes",
+                probe.isSuccess,
+                probe.fold({ "ran ok: ${it.take(40)} | ${abiProbe()}" }, { "fail: ${it.detail()} | ${abiProbe()}" }),
+            )
 
         val net =
             runCatching {
@@ -150,8 +178,8 @@ object DiagLog {
                 inner?.isSuccess == true,
                 inner?.fold(
                     { "ok: ${it.title?.take(30)} / ${it.formats?.size ?: 0} formats" },
-                    { "fail: ${it.message?.take(140)}" },
-                ) ?: "fail: ${res.exceptionOrNull()?.message?.take(140)}",
+                    { "fail: ${it.detail()}" },
+                ) ?: "fail: ${res.exceptionOrNull()?.detail()}",
             )
         }
         out
