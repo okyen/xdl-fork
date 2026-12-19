@@ -15,7 +15,11 @@ import kotlin.math.roundToInt
 private val TypeInfo.id: String
     get() =
         when (this) {
-            is TypeInfo.CustomCommand -> "${template.id}_${template.name}"
+            // The template body belongs in the id: Task.equals compares TypeInfo, so an edited
+            // template yields a distinct Task that would otherwise reuse the old id and make the
+            // task grid fail with "Key ... was already used".
+            is TypeInfo.CustomCommand ->
+                "${template.id}_${template.name}_${template.template.hashCode()}"
             is TypeInfo.Playlist -> "$index"
             TypeInfo.URL -> ""
         }
