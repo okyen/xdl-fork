@@ -65,7 +65,7 @@ object DiagLog {
         val domains = rows.mapNotNull { it.split("\t").getOrNull(0) }.distinct()
         val names = rows.mapNotNull { it.split("\t").getOrNull(5) }.distinct()
         val hasAuth = names.contains("auth_token")
-        return "${rows.size} rows, domains=${domains.joinToString("|")}, keys=${names.joinToString(",")}, auth_token=$hasAuth"
+        return "${rows.size} rows, domains=${domains.joinToString("|")}, keys=${names.joinToString(",")}, hasAuthCookie=$hasAuth"
     }
 
     fun report(): String {
