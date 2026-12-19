@@ -410,7 +410,7 @@ fun DownloadPageImplV2(
                 else HeaderSpacingDp.dp.toPx()
             }
         var headerOffset by remember { mutableFloatStateOf(spacerHeight) }
-        var isGridView by rememberSaveable { mutableStateOf(true) }
+        var isGridView by rememberSaveable { mutableStateOf(false) }
 
         Column(
             modifier =

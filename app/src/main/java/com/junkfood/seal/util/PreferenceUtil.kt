@@ -93,6 +93,7 @@ const val CROP_ARTWORK = "crop_artwork"
 const val EMBED_THUMBNAIL = "embed_thumbnail"
 const val FORMAT_SELECTION = "format_selection"
 const val CLIPBOARD_MONITOR = "clipboard_monitor"
+const val FORK_BLUE_THEME_APPLIED = "fork_blue_theme_applied"
 const val VIDEO_CLIP = "video_clip"
 const val SHOW_SPONSOR_MSG = "sponsor_msg_v1"
 const val PROXY = "proxy"
@@ -283,6 +284,16 @@ object PreferenceUtil {
     fun encodeInt(key: String, int: Int) = key.updateInt(int)
 
     fun encodeString(key: String, string: String) = key.updateString(string)
+
+    /**
+     * Earlier builds inherited the platform's dynamic (wallpaper) palette, which is stored
+      in MMKV and would otherwise outrank this fork's blue seed on an overwrite install.
+     */
+    fun applyForkThemeDefaults() {
+        if (containsKey(FORK_BLUE_THEME_APPLIED)) return
+        kv.encode(FORK_BLUE_THEME_APPLIED, true)
+        kv.encode(DYNAMIC_COLOR, false)
+    }
 
     fun containsKey(key: String) = kv.containsKey(key)
 
