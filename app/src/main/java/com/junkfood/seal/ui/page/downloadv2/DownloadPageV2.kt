@@ -1,11 +1,13 @@
 package com.junkfood.seal.ui.page.downloadv2
 
 import android.content.Intent
+import android.net.Uri
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
@@ -87,6 +89,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -208,6 +211,7 @@ sealed interface UiAction {
 fun DownloadPageV2(
     modifier: Modifier = Modifier,
     onMenuOpen: (() -> Unit) = {},
+    onShowGuide: () -> Unit = {},
     bottomSpace: Dp = 0.dp,
     dialogViewModel: DownloadDialogViewModel,
     downloader: DownloaderV2 = koinInject(),
@@ -260,6 +264,7 @@ fun DownloadPageV2(
             view.slightHapticFeedback()
             dialogViewModel.postAction(Action.ShowSheet(listOf(url)))
         },
+        onShowGuide = onShowGuide,
         onMenuOpen = onMenuOpen,
     ) { task, action ->
         view.slightHapticFeedback()
@@ -368,6 +373,7 @@ fun DownloadPageImplV2(
     downloadCallback: () -> Unit = {},
     onUrlSubmit: (String) -> Unit = {},
     onMenuOpen: (() -> Unit) = {},
+    onShowGuide: () -> Unit = {},
     onActionPost: (Task, UiAction) -> Unit,
 ) {
     var activeFilter by remember { mutableStateOf(Filter.All) }
@@ -484,7 +490,7 @@ fun DownloadPageImplV2(
                     horizontalArrangement = Arrangement.spacedBy(24.dp),
                 ) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
-                        PasteField(onSubmit = onUrlSubmit)
+                        PasteField(onSubmit = onUrlSubmit, onShowGuide = onShowGuide)
                     }
 
                     if (filteredMap.isNotEmpty()) {
@@ -620,6 +626,8 @@ private fun HeaderCompact(modifier: Modifier = Modifier, onMenuOpen: () -> Unit)
                     fontWeight = FontWeight.Medium,
                 ),
         )
+        Spacer(modifier = Modifier.weight(1f))
+        OpenXButton()
     }
 }
 
@@ -631,12 +639,14 @@ private fun HeaderExpanded(modifier: Modifier = Modifier) {
             stringResource(R.string.app_name),
             style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Medium),
         )
+        Spacer(modifier = Modifier.weight(1f))
+        OpenXButton()
     }
     Spacer(Modifier.height(4.dp))
 }
 
 @Composable
-private fun PasteField(onSubmit: (String) -> Unit) {
+private fun PasteField(onSubmit: (String) -> Unit, onShowGuide: () -> Unit = {}) {
     val context = LocalContext.current
     val clipboard = remember {
         context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
@@ -653,6 +663,9 @@ private fun PasteField(onSubmit: (String) -> Unit) {
         )
         Spacer(Modifier.height(8.dp))
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            TextButton(onClick = onShowGuide) {
+                Text(stringResource(R.string.user_guide))
+            }
             FilledTonalButton(
                 onClick = {
                     val clip =
@@ -912,5 +925,31 @@ internal class DownloadPageV2Test {
                 )
             }
         }
+    }
+}
+
+private const val TWITTER_PACKAGE = "com.twitter.android"
+
+/**
+ * The reference downloader puts a bird icon on its home bar that jumps straight into X, so
+ * you can share a post back into the app instead of hunting for a link. Falls back to the
+ * website when the app is not installed.
+ */
+@Composable
+private fun OpenXButton(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    IconButton(
+        modifier = modifier,
+        onClick = {
+            val intent =
+                context.packageManager.getLaunchIntentForPackage(TWITTER_PACKAGE)
+                    ?: Intent(Intent.ACTION_VIEW, Uri.parse("https://x.com"))
+            runCatching { context.startActivity(intent) }
+        },
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_x_mark),
+            contentDescription = stringResource(R.string.open_x),
+        )
     }
 }

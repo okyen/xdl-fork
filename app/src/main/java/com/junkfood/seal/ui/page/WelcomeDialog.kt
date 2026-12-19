@@ -35,14 +35,19 @@ import com.junkfood.seal.util.PreferenceUtil.getInt
 import com.junkfood.seal.util.WELCOME_DIALOG
 
 @Composable
-fun WelcomeDialog(onClick: () -> Unit) {
+fun WelcomeDialog(
+    onClick: () -> Unit,
+    show: Boolean = false,
+    onManualDismiss: () -> Unit = {},
+) {
     var showWelcomeDialog by rememberSaveable { mutableIntStateOf(WELCOME_DIALOG.getInt()) }
     var disableDialog by remember { mutableStateOf(false) }
     val onDismissRequest = {
         PreferenceUtil.encodeInt(WELCOME_DIALOG, if (disableDialog) 0 else showWelcomeDialog + 1)
         showWelcomeDialog = 0
+        onManualDismiss()
     }
-    if (showWelcomeDialog > 0)
+    if (showWelcomeDialog > 0 || show)
         AlertDialog(
             onDismissRequest = onDismissRequest,
             dismissButton = {

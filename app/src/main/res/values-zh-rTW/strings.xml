@@ -131,6 +131,7 @@
     <string name="start_download">下載</string>
     <string name="user_guide">使用指南</string>
     <string name="paste">貼上</string>
+    <string name="open_x">打開 X</string>
     <string name="thumbnail">縮圖</string>
     <string name="error_copied">已複製錯誤報告到剪貼簿</string>
     <string name="video_format_preference">影片格式偏好</string>
