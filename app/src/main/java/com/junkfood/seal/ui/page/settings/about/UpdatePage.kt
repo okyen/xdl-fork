@@ -36,21 +36,15 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.junkfood.seal.App
 import com.junkfood.seal.R
-import com.junkfood.seal.ui.common.intState
 import com.junkfood.seal.ui.component.BackButton
-import com.junkfood.seal.ui.component.PreferenceInfo
-import com.junkfood.seal.ui.component.PreferenceSingleChoiceItem
 import com.junkfood.seal.ui.component.PreferenceSubtitle
 import com.junkfood.seal.ui.component.PreferenceSwitchWithContainer
 import com.junkfood.seal.ui.page.UpdateDialog
 import com.junkfood.seal.util.AUTO_UPDATE
-import com.junkfood.seal.util.PRE_RELEASE
 import com.junkfood.seal.util.PreferenceUtil
 import com.junkfood.seal.util.PreferenceUtil.updateBoolean
 import com.junkfood.seal.util.PreferenceUtil.updateInt
-import com.junkfood.seal.util.STABLE
 import com.junkfood.seal.util.ToastUtil
-import com.junkfood.seal.util.UPDATE_CHANNEL
 import com.junkfood.seal.util.UpdateUtil
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -65,7 +59,6 @@ fun UpdatePage(onNavigateBack: () -> Unit) {
             canScroll = { true },
         )
     var autoUpdate by remember { mutableStateOf(PreferenceUtil.isAutoUpdateEnabled()) }
-    var updateChannel by UPDATE_CHANNEL.intState
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
 
@@ -94,33 +87,6 @@ fun UpdatePage(onNavigateBack: () -> Unit) {
                     ) {
                         autoUpdate = !autoUpdate
                         AUTO_UPDATE.updateBoolean(autoUpdate)
-                    }
-                }
-                item {
-                    PreferenceSubtitle(
-                        modifier = Modifier.padding(horizontal = 4.dp),
-                        text = stringResource(id = R.string.update_channel),
-                    )
-                }
-                item {
-                    PreferenceSingleChoiceItem(
-                        text = stringResource(id = R.string.stable_channel),
-                        selected = updateChannel == STABLE,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
-                    ) {
-                        updateChannel = STABLE
-                        UPDATE_CHANNEL.updateInt(updateChannel)
-                    }
-                }
-
-                item {
-                    PreferenceSingleChoiceItem(
-                        text = stringResource(id = R.string.pre_release_channel),
-                        selected = updateChannel == PRE_RELEASE,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
-                    ) {
-                        updateChannel = PRE_RELEASE
-                        UPDATE_CHANNEL.updateInt(updateChannel)
                     }
                 }
                 item {
@@ -164,12 +130,6 @@ fun UpdatePage(onNavigateBack: () -> Unit) {
                         }
                     }
                     androidx.compose.material3.HorizontalDivider()
-                }
-                item {
-                    PreferenceInfo(
-                        modifier = Modifier.padding(horizontal = 4.dp),
-                        text = stringResource(id = R.string.update_channel_desc),
-                    )
                 }
             }
         },

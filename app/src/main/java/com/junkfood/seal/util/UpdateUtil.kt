@@ -47,7 +47,8 @@ object UpdateUtil {
     private const val X64 = "x86_64"
     private const val TAG = "UpdateUtil"
 
-    private val client = OkHttpClient()
+    private val client: OkHttpClient
+        get() = OkHttpClient.Builder().proxy(proxyConfig()).build()
 
     private fun proxyConfig(): java.net.Proxy? {
         if (!PROXY.getBoolean()) return null
