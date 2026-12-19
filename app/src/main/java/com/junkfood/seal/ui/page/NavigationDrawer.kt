@@ -211,7 +211,7 @@ fun NavigationDrawerSheetContent(
                 onClick = {
                     scope
                         .launch { onDismissRequest() }
-                        .invokeOnCompletion { onNavigateToRoute(Route.SETTINGS) }
+                        .invokeOnCompletion { onNavigateToRoute(Route.SETTINGS_PAGE) }
                 },
                 selected = currentRoute == Route.SETTINGS_PAGE,
             )

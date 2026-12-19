@@ -203,7 +203,7 @@ class DownloadDialogViewModel(private val downloader: DownloaderV2) : ViewModel(
                 cancel()
             }
 
-            else -> {}
+            else -> mSheetStateFlow.update { SheetState.InputUrl }
         }
     }
 

@@ -5,10 +5,17 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
+import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -97,18 +104,38 @@ fun AppEntry(dialogViewModel: DownloadDialogViewModel) {
         }
     }
 
-    if (sheetState is DownloadDialogViewModel.SheetState.Configure) {
-        if (navController.currentDestination?.route != Route.HOME) {
+    val sheetValue by dialogViewModel.sheetValueFlow.collectAsStateWithLifecycle()
+    val currentRoute = navController.currentBackStackEntryAsState().value?.destination?.route
+
+    LaunchedEffect(sheetState, sheetValue, currentRoute) {
+        if (
+            sheetState is DownloadDialogViewModel.SheetState.Configure &&
+                sheetValue == DownloadDialogViewModel.SheetValue.Expanded &&
+                currentRoute != null &&
+                currentRoute != Route.HOME
+        ) {
             navController.popBackStack(route = Route.HOME, inclusive = false, saveState = true)
         }
     }
 
-    val currentRoute = navController.currentBackStackEntryAsState().value?.destination?.route
     var currentTopDestination by rememberSaveable { mutableStateOf(currentRoute) }
 
     LaunchedEffect(currentRoute) {
         if (currentRoute in TopDestinations) {
             currentTopDestination = currentRoute
+        }
+    }
+
+    val showBottomBar =
+        windowWidth == WindowWidthSizeClass.Compact &&
+            (currentRoute == Route.HOME || currentRoute == Route.DOWNLOADS)
+
+    val navigateTop: (String) -> Unit = { route ->
+        if (currentRoute != route) {
+            navController.navigate(route) {
+                launchSingleTop = true
+                popUpTo(route = Route.HOME)
+            }
         }
     }
 
@@ -118,7 +145,7 @@ fun AppEntry(dialogViewModel: DownloadDialogViewModel) {
             drawerState = drawerState,
             currentRoute = currentRoute,
             currentTopDestination = currentTopDestination,
-            showQuickSettings = true,
+            showQuickSettings = false,
             gesturesEnabled = currentRoute == Route.HOME,
             onDismissRequest = { drawerState.close() },
             onNavigateToRoute = {
@@ -131,7 +158,7 @@ fun AppEntry(dialogViewModel: DownloadDialogViewModel) {
             },
             footer = {
                 Text(
-                    appName + "\n" + versionReport + "\n" + currentRoute,
+                    appName + "\n" + versionReport,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(start = 12.dp),
@@ -139,7 +166,9 @@ fun AppEntry(dialogViewModel: DownloadDialogViewModel) {
             },
         ) {
             NavHost(
-                modifier = Modifier.align(Alignment.Center),
+                modifier =
+                    Modifier.align(Alignment.Center)
+                        .padding(bottom = if (showBottomBar) 84.dp else 0.dp),
                 navController = navController,
                 startDestination = Route.HOME,
             ) {
@@ -181,6 +210,36 @@ fun AppEntry(dialogViewModel: DownloadDialogViewModel) {
             AppUpdater()
             YtdlpUpdater()
         }
+
+        if (showBottomBar) {
+            BottomBar(
+                modifier = Modifier.align(Alignment.BottomCenter),
+                currentRoute = currentRoute,
+                onNavigate = navigateTop,
+            )
+        }
+    }
+}
+
+@Composable
+private fun BottomBar(
+    modifier: Modifier = Modifier,
+    currentRoute: String?,
+    onNavigate: (String) -> Unit,
+) {
+    NavigationBar(modifier = modifier) {
+        NavigationBarItem(
+            selected = currentRoute == Route.HOME,
+            onClick = { onNavigate(Route.HOME) },
+            icon = { Icon(Icons.Outlined.Home, contentDescription = null) },
+            label = { Text(stringResource(R.string.home)) },
+        )
+        NavigationBarItem(
+            selected = currentRoute == Route.DOWNLOADS,
+            onClick = { onNavigate(Route.DOWNLOADS) },
+            icon = { Icon(Icons.Outlined.FileDownload, contentDescription = null) },
+            label = { Text(stringResource(R.string.download)) },
+        )
     }
 }
 

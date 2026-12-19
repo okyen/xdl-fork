@@ -231,7 +231,9 @@ fun DownloadPageV2(
                     text.startsWith("http") &&
                         text != lastClippedUrl &&
                         dialogViewModel.sheetValueFlow.value !=
-                            DownloadDialogViewModel.SheetValue.Expanded
+                        DownloadDialogViewModel.SheetValue.Expanded &&
+                        dialogViewModel.sheetStateFlow.value is
+                        DownloadDialogViewModel.SheetState.InputUrl
                 ) {
                     lastClippedUrl = text
                     dialogViewModel.postAction(Action.ShowSheet(listOf(text)))
