@@ -97,8 +97,8 @@ import com.junkfood.seal.ui.component.BackButton
 import com.junkfood.seal.ui.component.CheckBoxItem
 import com.junkfood.seal.ui.component.ConfirmButton
 import com.junkfood.seal.ui.component.DismissButton
+import com.junkfood.seal.ui.component.MediaCompactRow
 import com.junkfood.seal.ui.component.MediaHistoryCard
-import com.junkfood.seal.ui.component.MediaListItem
 import com.junkfood.seal.ui.component.SealDialog
 import com.junkfood.seal.ui.component.SealSearchBar
 import com.junkfood.seal.ui.component.VideoFilterChip
@@ -573,14 +573,13 @@ fun VideoListPage(viewModel: VideoListViewModel = koinViewModel(), onNavigateBac
                                     },
                                 )
                             } else
-                                MediaListItem(
+                                MediaCompactRow(
                                     modifier = Modifier,
                                     title = videoTitle,
                                     author = videoAuthor,
                                     thumbnailUrl = thumbnailUrl,
                                     videoPath = videoPath,
-                                    videoFileSize = fileSizeMap.getOrElse(id) { 0L },
-                                    videoUrl = videoUrl,
+                                    duration = durationMap[id],
                                     isSelectEnabled = { isSelectEnabled },
                                     isSelected = { selectedItemIds.contains(id) },
                                     onSelect = {
@@ -625,6 +624,14 @@ fun VideoListPage(viewModel: VideoListViewModel = koinViewModel(), onNavigateBac
                 scope.launch { sheetState.hide() }.invokeOnCompletion { showBottomSheet = false }
             },
             onDelete = { showRemoveDialog = true },
+            onOpenFile = {
+                scope.launch { sheetState.hide() }.invokeOnCompletion { showBottomSheet = false }
+                FileUtil.openFile(path = currentVideoInfo.videoPath) {
+                    ToastUtil.makeToastSuspend(
+                        App.context.getString(R.string.file_unavailable)
+                    )
+                }
+            },
         )
     }
 

@@ -23,7 +23,9 @@
     <string name="language">Display language</string>
     <string name="language_settings">Set display language</string>
     <string name="task_running">An existing download task is already running</string>
-    <string name="paste_msg">Paste URL</string>
+    <string name="paste_msg">Paste URL</string>
+    <string name="paste_url_hint">Paste URL here</string>
+    <string name="check_url">Check URL</string>
     <string name="paste_fail_msg">Could not match the URL in the clipboard</string>
     <string name="ytdlp_version">Yt-dlp version</string>
     <string name="ytdlp_update">Click to install the latest yt-dlp version</string>

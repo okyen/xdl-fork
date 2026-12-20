@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -26,9 +27,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
@@ -195,6 +198,130 @@ fun MediaImage(
 }
 
 //
+// Measured against the reference app on a 360dp-wide screen: 90dp square thumbnail at 16dp,
+// 32dp avatar at 122dp, author at 170dp, 108dp row pitch, actions hidden behind the row menu.
+//
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun MediaCompactRow(
+    modifier: Modifier = Modifier,
+    title: String = "",
+    author: String = "",
+    thumbnailUrl: String = "",
+    videoPath: String = "",
+    duration: Int? = null,
+    onClick: () -> Unit = {},
+    onLongClick: () -> Unit = {},
+    onShowContextMenu: () -> Unit = {},
+    isSelectEnabled: () -> Boolean = { false },
+    isSelected: () -> Boolean = { false },
+    onSelect: () -> Unit = {},
+) {
+    val isAudio = videoPath.contains(Regex(AUDIO_REGEX))
+    val haptic = LocalHapticFeedback.current
+    val durationText = duration?.takeIf { it > 0 }?.toDurationText()
+
+    Row(
+        modifier =
+            with(modifier.fillMaxWidth().height(108.dp)) {
+                    if (isSelected())
+                        background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.3f))
+                    else this
+                }
+                .combinedClickable(
+                    onClick = { if (isSelectEnabled()) onSelect() else onClick() },
+                    onClickLabel = stringResource(R.string.open_file),
+                    onLongClick = {
+                        onLongClick()
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    },
+                    onLongClickLabel = stringResource(R.string.multiselect_mode),
+                ),
+    ) {
+        Box(
+            modifier =
+                Modifier.padding(start = 16.dp, top = 8.dp)
+                    .size(90.dp)
+                    .clip(MaterialTheme.shapes.extraSmall)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+        ) {
+            AsyncImageImpl(
+                modifier = Modifier.fillMaxWidth().fillMaxHeight(),
+                model = thumbnailUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+            )
+            if (!isAudio) {
+                Icon(
+                    modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(18.dp),
+                    imageVector = Icons.Rounded.Videocam,
+                    tint = Color.White,
+                    contentDescription = null,
+                )
+            }
+            if (!durationText.isNullOrEmpty()) {
+                Surface(
+                    modifier = Modifier.align(Alignment.BottomEnd),
+                    shape = MaterialTheme.shapes.extraSmall,
+                    color = Color.Black.copy(alpha = 0.68f),
+                ) {
+                    Text(
+                        text = durationText,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
+            }
+        }
+        Box(
+            modifier =
+                Modifier.padding(start = 16.dp, top = 8.dp)
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.secondaryContainer),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = author.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+        }
+        Column(modifier = Modifier.padding(start = 16.dp, top = 8.dp).weight(1f)) {
+            Text(
+                text = author,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                modifier = Modifier.padding(top = 4.dp),
+                text = title,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Box(modifier = Modifier.padding(top = 8.dp), contentAlignment = Alignment.Center) {
+            if (isSelectEnabled()) {
+                Checkbox(checked = isSelected(), onCheckedChange = { onSelect() })
+            } else {
+                IconButton(onClick = onShowContextMenu) {
+                    Icon(
+                        modifier = Modifier.size(24.dp),
+                        imageVector = Icons.Outlined.MoreVert,
+                        contentDescription = stringResource(R.string.show_more_actions),
+                    )
+                }
+            }
+        }
+    }
+}
+
+//
 // History row as a post card: uploader line, large thumbnail with play, duration and
 // type overlays, then the actions inline instead of hidden behind a menu.
 //
@@ -245,21 +372,21 @@ fun MediaHistoryCard(
             // The uploader avatar never reaches the history table, so an initial stands in.
             Box(
                 modifier =
-                    Modifier.size(30.dp).clip(CircleShape)
+                    Modifier.size(44.dp).clip(CircleShape)
                         .background(MaterialTheme.colorScheme.secondaryContainer),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = author.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?",
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                 )
             }
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = author,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.titleMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -267,7 +394,7 @@ fun MediaHistoryCard(
                     text = title,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -283,16 +410,21 @@ fun MediaHistoryCard(
             }
         }
         Spacer(Modifier.height(10.dp))
+        // The reference thumbnail lines up with the text column rather than the card edge.
         Box(
             modifier =
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                Modifier.padding(start = 56.dp, end = 10.dp)
+                    .clip(RoundedCornerShape(12.dp))
                     .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                     .clickable(onClick = onClick, onClickLabel = stringResource(R.string.open_file)),
             contentAlignment = Alignment.Center,
         ) {
             AsyncImageImpl(
                 modifier =
-                    Modifier.fillMaxWidth().aspectRatio(16f / 9f, matchHeightConstraintsFirst = true),
+                    Modifier.fillMaxWidth().aspectRatio(
+                        270f / 190f,
+                        matchHeightConstraintsFirst = true,
+                    ),
                 model = thumbnailUrl,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
@@ -300,7 +432,7 @@ fun MediaHistoryCard(
             if (!isAudio) {
                 FilledIconButton(
                     onClick = onClick,
-                    modifier = Modifier.size(46.dp),
+                    modifier = Modifier.size(56.dp),
                     colors =
                         IconButtonDefaults.filledIconButtonColors(
                             containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.86f),
@@ -313,18 +445,13 @@ fun MediaHistoryCard(
                     )
                 }
             }
-            Surface(
-                modifier = Modifier.align(Alignment.TopEnd).padding(6.dp),
-                shape = MaterialTheme.shapes.extraSmall,
-                color = Color.Black.copy(alpha = 0.55f),
-            ) {
-                Text(
-                    text = stringResource(if (isAudio) R.string.audio else R.string.video),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color.White,
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                )
-            }
+            Icon(
+                modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(24.dp),
+                imageVector =
+                    if (isAudio) Icons.Outlined.MusicNote else Icons.Rounded.Videocam,
+                tint = Color.White,
+                contentDescription = stringResource(if (isAudio) R.string.audio else R.string.video),
+            )
             if (!durationText.isNullOrEmpty()) {
                 Surface(
                     modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp),
@@ -343,31 +470,35 @@ fun MediaHistoryCard(
         if (videoFileSize > 0L) {
             Spacer(Modifier.height(6.dp))
             Text(
+                modifier = Modifier.padding(start = 56.dp),
                 text = videoFileSize.toFileSizeText(),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
-            IconButton(onClick = onCopyLink) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 44.dp),
+            horizontalArrangement = Arrangement.Start,
+        ) {
+            IconButton(modifier = Modifier.weight(1f), onClick = onCopyLink) {
                 Icon(
                     imageVector = Icons.Outlined.ContentCopy,
                     contentDescription = stringResource(R.string.copy),
                 )
             }
-            IconButton(onClick = onOpenSource) {
+            IconButton(modifier = Modifier.weight(1f), onClick = onOpenSource) {
                 Icon(
                     imageVector = Icons.Outlined.OpenInNew,
                     contentDescription = stringResource(R.string.open_source_post),
                 )
             }
-            IconButton(onClick = onShare) {
+            IconButton(modifier = Modifier.weight(1f), onClick = onShare) {
                 Icon(
                     imageVector = Icons.Outlined.Share,
                     contentDescription = stringResource(R.string.share),
                 )
             }
-            IconButton(onClick = onDelete) {
+            IconButton(modifier = Modifier.weight(1f), onClick = onDelete) {
                 Icon(
                     imageVector = Icons.Outlined.Delete,
                     contentDescription = stringResource(R.string.delete),

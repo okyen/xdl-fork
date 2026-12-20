@@ -13,8 +13,7 @@ import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.draw.clip
@@ -71,6 +70,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -282,12 +283,10 @@ fun DownloadPageV2(
             view.slightHapticFeedback()
             dialogViewModel.postAction(Action.ShowSheet())
         },
-        onUrlSubmit = { url ->
-            view.slightHapticFeedback()
-            dialogViewModel.postAction(Action.ShowSheet(listOf(url)))
-        },
         onQuickFetch = { url ->
             view.slightHapticFeedback()
+            // The reference app's 检查网址 goes straight to the quality panel, which then
+            // downloads on row tap; the settings sheet stays reachable from the FAB.
             dialogViewModel.postAction(
                 Action.FetchFormats(
                     url = url,
@@ -402,7 +401,6 @@ fun DownloadPageImplV2(
     bottomSpace: Dp = 0.dp,
     taskDownloadStateMap: SnapshotStateMap<Task, Task.State>,
     downloadCallback: () -> Unit = {},
-    onUrlSubmit: (String) -> Unit = {},
     onQuickFetch: (String) -> Unit = {},
     onMenuOpen: (() -> Unit) = {},
     onActionPost: (Task, UiAction) -> Unit,
@@ -521,7 +519,7 @@ fun DownloadPageImplV2(
                     horizontalArrangement = Arrangement.spacedBy(24.dp),
                 ) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
-                        PasteField(onSubmit = onUrlSubmit, onQuickFetch = onQuickFetch)
+                        PasteField(onQuickFetch = onQuickFetch)
                     }
 
                     if (filteredMap.isNotEmpty()) {
@@ -679,7 +677,7 @@ private fun HeaderExpanded(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun PasteField(onSubmit: (String) -> Unit, onQuickFetch: (String) -> Unit = {}) {
+private fun PasteField(onQuickFetch: (String) -> Unit = {}) {
     val context = LocalContext.current
     val clipboard = remember {
         context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
@@ -687,17 +685,36 @@ private fun PasteField(onSubmit: (String) -> Unit, onQuickFetch: (String) -> Uni
     var text by rememberSaveable { mutableStateOf("") }
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        OutlinedTextField(
+        // Reference: a filled rounded box with a placeholder, no outline and no floating label.
+        TextField(
             value = text,
             onValueChange = { text = it },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
-            label = { Text(stringResource(R.string.paste_msg)) },
+            placeholder = { Text(stringResource(R.string.paste_url_hint)) },
+            shape = RoundedCornerShape(10.dp),
+            colors =
+                TextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent,
+                ),
         )
-        Spacer(Modifier.height(8.dp))
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-
-            FilledTonalButton(
+        Spacer(Modifier.height(14.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            OutlinedButton(
+                enabled = text.isNotBlank(),
+                onClick = { if (text.isNotBlank()) onQuickFetch(text.trim()) },
+            ) {
+                Text(stringResource(R.string.check_url))
+            }
+            Spacer(Modifier.width(14.dp))
+            Button(
                 onClick = {
                     val clip =
                         clipboard?.primaryClip
@@ -708,21 +725,17 @@ private fun PasteField(onSubmit: (String) -> Unit, onQuickFetch: (String) -> Uni
                             ?.trim()
                             .orEmpty()
                     if (clip.isNotEmpty()) {
-                        text = clip
-                        onQuickFetch(clip)
+                        // The reference appends the clipboard rather than replacing, and only
+                        // jumps straight to the panel when the box was still empty.
+                        val wasEmpty = text.isEmpty()
+                        text += clip
+                        if (wasEmpty) onQuickFetch(clip)
                     } else {
                         context.makeToast(R.string.paste_fail_msg)
                     }
                 },
             ) {
                 Text(stringResource(R.string.paste))
-            }
-            Spacer(Modifier.width(8.dp))
-            Button(
-                enabled = text.isNotBlank(),
-                onClick = { if (text.isNotBlank()) onSubmit(text.trim()) },
-            ) {
-                Text(stringResource(R.string.download))
             }
         }
     }
