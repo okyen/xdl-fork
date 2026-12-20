@@ -21,6 +21,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -104,11 +105,15 @@ fun TroubleShootingPage(
             }
             item { PreferenceSubtitle(text = "诊断") }
             item {
-                var report by remember { mutableStateOf(DiagLog.report()) }
+                var report by remember { mutableStateOf("") }
                 var stages by remember { mutableStateOf(listOf<DiagLog.Stage>()) }
                 var testing by remember { mutableStateOf(false) }
                 var probeUrl by remember { mutableStateOf("") }
                 val clip = LocalClipboardManager.current
+                // report() hashes the engine, so it must never run inside composition
+                LaunchedEffect(Unit) {
+                    report = withContext(Dispatchers.IO) { DiagLog.report() }
+                }
                 OutlinedCard(modifier = Modifier.padding(horizontal = 16.dp)) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         OutlinedTextField(
@@ -126,7 +131,7 @@ fun TroubleShootingPage(
                                     testing = true
                                     scope.launch {
                                         stages = DiagLog.selfTest(probeUrl.trim().ifEmpty { null })
-                                        report = DiagLog.report()
+                                        report = withContext(Dispatchers.IO) { DiagLog.report() }
                                         testing = false
                                     }
                                 },
@@ -136,7 +141,13 @@ fun TroubleShootingPage(
                             OutlinedButton(onClick = { clip.setText(AnnotatedString(report)) }) {
                                 Text("复制报告")
                             }
-                            OutlinedButton(onClick = { DiagLog.clear(); report = DiagLog.report(); stages = emptyList() }) {
+                            OutlinedButton(onClick = {
+                                scope.launch {
+                                    DiagLog.clear()
+                                    report = withContext(Dispatchers.IO) { DiagLog.report() }
+                                    stages = emptyList()
+                                }
+                            }) {
                                 Text("清空")
                             }
                         }
