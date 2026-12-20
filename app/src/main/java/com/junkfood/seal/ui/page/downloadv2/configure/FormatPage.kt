@@ -100,6 +100,7 @@ import com.junkfood.seal.util.MERGE_MULTI_AUDIO_STREAM
 import com.junkfood.seal.util.PreferenceUtil.getBoolean
 import com.junkfood.seal.util.PreferenceUtil.getString
 import com.junkfood.seal.util.PreferenceUtil.updateString
+import com.junkfood.seal.util.QUICK_FORMAT_DOWNLOAD
 import com.junkfood.seal.util.SUBTITLE
 import com.junkfood.seal.util.SUBTITLE_LANGUAGE
 import com.junkfood.seal.util.SubtitleFormat
@@ -390,6 +391,29 @@ private fun FormatPageImpl(
 
     val selectedAutoCaptions = remember { mutableStateListOf<String>() }
 
+    val quickDownload = QUICK_FORMAT_DOWNLOAD.getBoolean()
+    val bestAudioFormat = audioOnlyFormats.firstOrNull()
+    val suggestedFormats: List<Format> =
+        videoInfo.requestedFormats
+            ?: videoInfo.requestedDownloads?.flatMap { it.requestedFormats ?: emptyList() }
+            ?: emptyList()
+
+    fun downloadNow(formats: List<Format>) {
+        if (formats.isEmpty()) return
+        onDownloadPressed(
+            FormatConfig(
+                formatList = formats,
+                videoClips =
+                    if (isClippingVideo) listOf(VideoClip(videoClipDuration)) else emptyList(),
+                splitByChapter = isSplittingVideo,
+                newTitle = videoTitle,
+                selectedSubtitles = selectedSubtitles,
+                selectedAutoCaptions = selectedAutoCaptions,
+            )
+        )
+        onNavigateBack()
+    }
+
     Scaffold(
         modifier = modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
@@ -592,6 +616,7 @@ private fun FormatPageImpl(
                         selectedAudioOnlyFormats.clear()
                         selectedVideoAudioFormat = NOT_SELECTED
                         selectedVideoOnlyFormat = NOT_SELECTED
+                        if (quickDownload) downloadNow(suggestedFormats)
                     }
 
                     Row(
@@ -652,6 +677,7 @@ private fun FormatPageImpl(
                         }
                         isSuggestedFormatSelected = false
                         selectedAudioOnlyFormats.add(index)
+                        if (quickDownload) downloadNow(listOf(formatInfo))
                     }
                 }
             }
@@ -695,6 +721,9 @@ private fun FormatPageImpl(
                             else {
                                 selectedVideoAudioFormat = NOT_SELECTED
                                 isSuggestedFormatSelected = false
+                                if (quickDownload) {
+                                    downloadNow(listOf(formatInfo) + listOfNotNull(bestAudioFormat))
+                                }
                                 index
                             }
                     }
@@ -734,6 +763,7 @@ private fun FormatPageImpl(
                                 selectedAudioOnlyFormats.clear()
                                 selectedVideoOnlyFormat = NOT_SELECTED
                                 isSuggestedFormatSelected = false
+                                if (quickDownload) downloadNow(listOf(formatInfo))
                                 index
                             }
                     }

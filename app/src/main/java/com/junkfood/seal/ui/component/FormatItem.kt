@@ -307,6 +307,7 @@ fun FormatItem(
             title = format.toString(),
             containsAudio = formatInfo.containsAudio(),
             containsVideo = formatInfo.containsVideo(),
+            isHD = (formatInfo.height ?: .0) >= 720,
             firstLineText = firstLineText,
             secondLineText = secondLineText,
             outlineColor = outlineColor,
@@ -325,6 +326,7 @@ fun FormatItem(
     title: String = "247 - 1280x720 (720p)",
     containsAudio: Boolean = false,
     containsVideo: Boolean = false,
+    isHD: Boolean = false,
     firstLineText: String,
     secondLineText: String,
     selected: Boolean = false,
@@ -382,13 +384,31 @@ fun FormatItem(
                 overflow = TextOverflow.Clip,
             )
 
-            Text(
-                text = firstLineText,
-                style = MaterialTheme.typography.labelMedium,
+            Row(
                 modifier = Modifier.padding(top = 6.dp),
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 2,
-            )
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (isHD) {
+                    Surface(
+                        color = HD_BADGE_COLOR,
+                        shape = MaterialTheme.shapes.extraSmall,
+                    ) {
+                        Text(
+                            text = "HD",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                        )
+                    }
+                }
+                Text(
+                    text = firstLineText,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                )
+            }
 
             Text(
                 text = secondLineText,
@@ -567,3 +587,5 @@ fun FormatSubtitle(
 fun FormatItemPreview() {
     FormatItem(formatInfo = Format(), duration = 20.0)
 }
+
+private val HD_BADGE_COLOR = Color(0xFFE53935L)

@@ -1,5 +1,6 @@
 package com.junkfood.seal.ui.page.downloadv2
 
+import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.content.ClipboardManager
@@ -7,7 +8,11 @@ import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
@@ -17,6 +22,9 @@ import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.junkfood.seal.util.CLIPBOARD_MONITOR
+import com.junkfood.seal.util.DarkThemePreference
+import com.junkfood.seal.util.FormatCache
+import com.junkfood.seal.util.PreferenceUtil
 import com.junkfood.seal.util.PreferenceUtil.getBoolean
 import android.content.res.Configuration
 import androidx.compose.animation.core.AnimationState
@@ -144,6 +152,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 
 private const val TAG = "DownloadPageV2"
@@ -220,6 +229,14 @@ fun DownloadPageV2(
     downloader: DownloaderV2 = koinInject(),
 ) {
     val view = LocalView.current
+    LaunchedEffect(Unit) {
+        // The reference app comes back to the quality panel you left open; we only do so when
+        // it was dismissed-by-nothing, since FormatCache is cleared on close.
+        val cached = withContext(Dispatchers.IO) { FormatCache.load() }
+        if (cached != null && !cached.formats.isNullOrEmpty()) {
+            dialogViewModel.postAction(Action.RestoreFormats(cached))
+        }
+    }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val clipboardManager = LocalClipboardManager.current
@@ -244,7 +261,9 @@ fun DownloadPageV2(
                         dialogViewModel.sheetValueFlow.value !=
                         DownloadDialogViewModel.SheetValue.Expanded &&
                         dialogViewModel.sheetStateFlow.value is
-                        DownloadDialogViewModel.SheetState.InputUrl
+                        DownloadDialogViewModel.SheetState.InputUrl &&
+                        dialogViewModel.selectionStateFlow.value is
+                        DownloadDialogViewModel.SelectionState.Idle
                 ) {
                     lastClippedUrl = text
                     dialogViewModel.postAction(Action.ShowSheet(listOf(text)))
@@ -640,6 +659,7 @@ private fun HeaderCompact(modifier: Modifier = Modifier, onMenuOpen: () -> Unit)
         )
         Spacer(modifier = Modifier.weight(1f))
         OpenXButton()
+        HomeOverflow()
     }
 }
 
@@ -653,6 +673,7 @@ private fun HeaderExpanded(modifier: Modifier = Modifier) {
         )
         Spacer(modifier = Modifier.weight(1f))
         OpenXButton()
+        HomeOverflow()
     }
     Spacer(Modifier.height(4.dp))
 }
@@ -969,5 +990,56 @@ private fun OpenXButton(modifier: Modifier = Modifier) {
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(21.dp),
         )
+    }
+}
+
+/**
+ * The reference app keeps dark mode and exit one tap away in the home bar; ours hid both
+ * behind the drawer.
+ */
+@Composable
+private fun HomeOverflow(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    var expanded by remember { mutableStateOf(false) }
+    val darkValue = PreferenceUtil.AppSettingsStateFlow.value.darkTheme.darkThemeValue
+    Box(modifier = modifier) {
+        IconButton(onClick = { expanded = true }) {
+            Icon(
+                imageVector = Icons.Outlined.MoreVert,
+                contentDescription = stringResource(R.string.show_more_actions),
+            )
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.dark_theme)) },
+                leadingIcon = { Icon(Icons.Outlined.DarkMode, null) },
+                trailingIcon = {
+                    Text(
+                        text =
+                            stringResource(
+                                if (darkValue == DarkThemePreference.ON) R.string.on
+                                else R.string.off,
+                            ),
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                },
+                onClick = {
+                    PreferenceUtil.modifyDarkThemePreference(
+                        darkThemeValue =
+                            if (darkValue == DarkThemePreference.ON) DarkThemePreference.OFF
+                            else DarkThemePreference.ON,
+                    )
+                    expanded = false
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.exit)) },
+                leadingIcon = { Icon(Icons.Outlined.Close, null) },
+                onClick = {
+                    expanded = false
+                    (context as? Activity)?.finish()
+                },
+            )
+        }
     }
 }

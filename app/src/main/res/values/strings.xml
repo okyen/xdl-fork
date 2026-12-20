@@ -1,6 +1,8 @@
 <resources>
     <string name="app_name" translatable="false">Seal</string>
     <string name="video_directory">Video folder</string>
+    <string name="quick_format_download">Download the tapped format right away</string>
+    <string name="quick_format_download_desc">Tap a quality row to start the download instead of only selecting it.</string>
     <string name="extract_audio">Save as audio</string>
     <string name="create_thumbnail">Save thumbnail</string>
     <string name="settings">Settings</string>
@@ -59,6 +61,7 @@
     <string name="print_details_desc">Print detailed messages when downloading</string>
     <string name="display">Display</string>
     <string name="display_settings">Dark theme, dynamic color, languages</string>
+    <string name="exit">Exit</string>
     <string name="dark_theme">Dark theme</string>
     <string name="follow_system">System</string>
     <string name="on">On</string>

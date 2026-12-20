@@ -6,6 +6,7 @@ import com.junkfood.seal.database.objects.CommandTemplate
 import com.junkfood.seal.download.DownloaderV2
 import com.junkfood.seal.download.Task
 import com.junkfood.seal.util.DownloadUtil
+import com.junkfood.seal.util.FormatCache
 import com.junkfood.seal.util.PlaylistResult
 import com.junkfood.seal.util.VideoInfo
 import com.yausername.youtubedl_android.YoutubeDL
@@ -53,6 +54,8 @@ class DownloadDialogViewModel(private val downloader: DownloaderV2) : ViewModel(
         data class ProceedWithURLs(val urlList: List<String>) : Action
 
         data object Reset : Action
+
+        data class RestoreFormats(val info: VideoInfo) : Action
 
         data class FetchPlaylist(
             val url: String,
@@ -104,6 +107,12 @@ class DownloadDialogViewModel(private val downloader: DownloaderV2) : ViewModel(
                 is Action.ShowSheet -> showDialog(this)
                 Action.Cancel -> cancel()
                 Action.Reset -> resetSelectionState()
+                is Action.RestoreFormats -> {
+                    // The clipboard monitor can auto-open the settings sheet on a cold start;
+                    // the restored panel is the deeper state and must not end up underneath it.
+                    mSheetValueFlow.update { SheetValue.Hidden }
+                    mSelectionStateFlow.update { SelectionState.FormatSelection(this.info) }
+                }
             }
         }
     }
@@ -131,6 +140,7 @@ class DownloadDialogViewModel(private val downloader: DownloaderV2) : ViewModel(
                                 }
 
                                 is VideoInfo -> {
+                                    FormatCache.save(info)
                                     mSelectionStateFlow.update {
                                         SelectionState.FormatSelection(info = info)
                                     }
@@ -158,6 +168,7 @@ class DownloadDialogViewModel(private val downloader: DownloaderV2) : ViewModel(
                     )
                     .onSuccess { info ->
                         withContext(Dispatchers.Main) {
+                            FormatCache.save(info)
                             mSelectionStateFlow.update {
                                 SelectionState.FormatSelection(info = info)
                             }
@@ -231,6 +242,7 @@ class DownloadDialogViewModel(private val downloader: DownloaderV2) : ViewModel(
     }
 
     private fun resetSelectionState() {
+        FormatCache.clear()
         mSelectionStateFlow.update { SelectionState.Idle }
     }
 }

@@ -2,6 +2,8 @@
 <resources>
     <string name="video_url">视频链接</string>
     <string name="video_directory">视频目录</string>
+    <string name="quick_format_download">点按画质直接下载</string>
+    <string name="quick_format_download_desc">点一行画质就开始下载，而不是只选中它。</string>
     <string name="extract_audio">保存为音频</string>
     <string name="create_thumbnail">保存视频封面</string>
     <string name="settings">设置</string>
@@ -57,6 +59,7 @@
     <string name="print_details">显示详细信息</string>
     <string name="print_details_desc">显示详细的界面信息与错误报告</string>
     <string name="display">显示</string>
+    <string name="exit">退出</string>
     <string name="dark_theme">深色模式</string>
     <string name="follow_system">跟随系统</string>
     <string name="on">开启</string>

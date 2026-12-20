@@ -13,6 +13,7 @@ import androidx.compose.material.icons.outlined.Sort
 import androidx.compose.material.icons.outlined.SpatialAudioOff
 import androidx.compose.material.icons.outlined.Subtitles
 import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material.icons.outlined.VideoFile
 import androidx.compose.material.icons.outlined.VideoSettings
 import androidx.compose.material3.AlertDialog
@@ -63,6 +64,7 @@ import com.junkfood.seal.util.PreferenceUtil.getString
 import com.junkfood.seal.util.PreferenceUtil.updateBoolean
 import com.junkfood.seal.util.PreferenceUtil.updateInt
 import com.junkfood.seal.util.PreferenceUtil.updateString
+import com.junkfood.seal.util.QUICK_FORMAT_DOWNLOAD
 import com.junkfood.seal.util.SORTING_FIELDS
 import com.junkfood.seal.util.SUBTITLE
 import com.junkfood.seal.util.VIDEO_CLIP
@@ -79,6 +81,9 @@ fun DownloadFormatPreferences(onNavigateBack: () -> Unit, navigateToSubtitlePage
         )
 
     var audioSwitch by remember { mutableStateOf(EXTRACT_AUDIO.getBoolean()) }
+    var quickDownloadSwitch by remember {
+        mutableStateOf(QUICK_FORMAT_DOWNLOAD.getBoolean())
+    }
     var isArtworkCroppingEnabled by remember { mutableStateOf(CROP_ARTWORK.getBoolean()) }
     val downloadSubtitle by SUBTITLE.booleanState
     val embedSubtitle by EMBED_SUBTITLE.booleanState
@@ -138,6 +143,21 @@ fun DownloadFormatPreferences(onNavigateBack: () -> Unit, navigateToSubtitlePage
                         onClick = {
                             audioSwitch = !audioSwitch
                             PreferenceUtil.updateValue(EXTRACT_AUDIO, audioSwitch)
+                        },
+                    )
+                }
+                item {
+                    PreferenceSwitch(
+                        title = stringResource(id = R.string.quick_format_download),
+                        description =
+                            stringResource(id = R.string.quick_format_download_desc),
+                        icon = Icons.Outlined.TouchApp,
+                        isChecked = quickDownloadSwitch,
+                        onClick = {
+                            quickDownloadSwitch = !quickDownloadSwitch
+                            PreferenceUtil.updateValue(
+                                QUICK_FORMAT_DOWNLOAD, quickDownloadSwitch
+                            )
                         },
                     )
                 }

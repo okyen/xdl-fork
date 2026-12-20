@@ -39,6 +39,8 @@
     <string name="custom_command">自訂命令</string>
     <string name="credits_desc">來源與自由軟體</string>
     <string name="video_directory">影片資料夾</string>
+    <string name="quick_format_download">點按畫質直接下載</string>
+    <string name="quick_format_download_desc">點一行畫質就開始下載，而不是只選中它。</string>
     <string name="extract_audio">儲存為音訊</string>
     <string name="create_thumbnail_summary">另存影片縮圖</string>
     <string name="download_start_msg">下載「%1$s」</string>
@@ -52,6 +54,7 @@
     <string name="start_execute">開始執行命令</string>
     <string name="display">顯示</string>
     <string name="display_settings">深色主題、動態色彩、語言</string>
+    <string name="exit">退出</string>
     <string name="dark_theme">深色主題</string>
     <string name="follow_system">系統預設</string>
     <string name="on">開啟</string>
