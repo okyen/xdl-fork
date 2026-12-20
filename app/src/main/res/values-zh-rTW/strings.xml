@@ -135,6 +135,7 @@
     <string name="video_file_size">影片檔大小</string>
     <string name="start_download">下載</string>
     <string name="user_guide">使用指南</string>
+    <string name="share_app">分享App</string>
     <string name="paste">貼上</string>
     <string name="open_x">打開 X</string>
     <string name="thumbnail">縮圖</string>
@@ -145,7 +146,7 @@
     <string name="close_never_show_again">不再顯示</string>
     <string name="convert_audio">轉換</string>
     <string name="paste_desc">點擊 [貼上] 從您的剪貼簿取得影片連結。</string>
-    <string name="download_desc">然後調整設定後點擊 [下載]。</string>
+    <string name="download_desc">隨後點擊檢查網址，選一行畫質即可直接開始下載。</string>
     <string name="channel_description">通知下載檔案和進度資訊</string>
     <string name="download_finish_notification">下載完成。輕觸以開啟。</string>
     <string name="additional_settings">其他設定</string>

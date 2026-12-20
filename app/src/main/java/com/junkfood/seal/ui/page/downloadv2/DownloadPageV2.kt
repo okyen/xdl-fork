@@ -8,8 +8,13 @@ import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.HelpOutline
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -20,6 +25,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import com.junkfood.seal.ui.common.Route
+import com.junkfood.seal.ui.page.WelcomeDialog
 import com.junkfood.seal.util.CLIPBOARD_MONITOR
 import com.junkfood.seal.util.DarkThemePreference
 import com.junkfood.seal.util.FormatCache
@@ -158,6 +165,8 @@ import org.koin.compose.koinInject
 
 private const val TAG = "DownloadPageV2"
 
+private const val FORK_REPO_URL = "https://github.com/okyen/xdl-fork"
+
 enum class Filter {
     All,
     Downloading,
@@ -224,7 +233,7 @@ sealed interface UiAction {
 @Composable
 fun DownloadPageV2(
     modifier: Modifier = Modifier,
-    onMenuOpen: (() -> Unit) = {},
+    onNavigateTo: (String) -> Unit = {},
     bottomSpace: Dp = 0.dp,
     dialogViewModel: DownloadDialogViewModel,
     downloader: DownloaderV2 = koinInject(),
@@ -295,7 +304,7 @@ fun DownloadPageV2(
                 )
             )
         },
-        onMenuOpen = onMenuOpen,
+        onNavigateTo = onNavigateTo,
     ) { task, action ->
         view.slightHapticFeedback()
         when (action) {
@@ -402,7 +411,7 @@ fun DownloadPageImplV2(
     taskDownloadStateMap: SnapshotStateMap<Task, Task.State>,
     downloadCallback: () -> Unit = {},
     onQuickFetch: (String) -> Unit = {},
-    onMenuOpen: (() -> Unit) = {},
+    onNavigateTo: (String) -> Unit = {},
     onActionPost: (Task, UiAction) -> Unit,
 ) {
     var activeFilter by remember { mutableStateOf(Filter.All) }
@@ -467,7 +476,7 @@ fun DownloadPageImplV2(
             CompositionLocalProvider(LocalOverscrollFactory provides null) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Spacer(Modifier.height(with(LocalDensity.current) { headerOffset.toDp() }))
-                    Header(onMenuOpen = onMenuOpen, modifier = Modifier.padding(horizontal = 16.dp))
+                    Header(onNavigateTo = onNavigateTo, modifier = Modifier.padding(horizontal = 16.dp))
                     SelectionGroupRow(
                         modifier =
                             Modifier.horizontalScroll(rememberScrollState())
@@ -623,30 +632,22 @@ fun DownloadPageImplV2(
 }
 
 @Composable
-fun Header(modifier: Modifier = Modifier, onMenuOpen: () -> Unit = {}) {
+fun Header(modifier: Modifier = Modifier, onNavigateTo: (String) -> Unit = {}) {
     val windowWidthSizeClass = LocalWindowWidthState.current
     when (windowWidthSizeClass) {
         WindowWidthSizeClass.Expanded -> {
-            HeaderExpanded(modifier = modifier)
+            HeaderExpanded(modifier = modifier, onNavigateTo = onNavigateTo)
         }
         else -> {
-            HeaderCompact(modifier = modifier, onMenuOpen = onMenuOpen)
+            HeaderCompact(modifier = modifier, onNavigateTo = onNavigateTo)
         }
     }
 }
 
 @Composable
-private fun HeaderCompact(modifier: Modifier = Modifier, onMenuOpen: () -> Unit) {
+private fun HeaderCompact(modifier: Modifier = Modifier, onNavigateTo: (String) -> Unit = {}) {
 
     Row(modifier = modifier.height(64.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onMenuOpen, modifier = Modifier) {
-            Icon(
-                imageVector = Icons.Outlined.Menu,
-                contentDescription = stringResource(R.string.show_navigation_drawer),
-                modifier = Modifier,
-            )
-        }
-        Spacer(modifier = Modifier.width(4.dp))
         Text(
             stringResource(R.string.app_name),
             style =
@@ -657,12 +658,12 @@ private fun HeaderCompact(modifier: Modifier = Modifier, onMenuOpen: () -> Unit)
         )
         Spacer(modifier = Modifier.weight(1f))
         OpenXButton()
-        HomeOverflow()
+        HomeOverflow(onNavigateTo = onNavigateTo)
     }
 }
 
 @Composable
-private fun HeaderExpanded(modifier: Modifier = Modifier) {
+private fun HeaderExpanded(modifier: Modifier = Modifier, onNavigateTo: (String) -> Unit = {}) {
     Row(modifier = modifier.height(64.dp), verticalAlignment = Alignment.CenterVertically) {
         Spacer(modifier = Modifier.width(4.dp))
         Text(
@@ -671,7 +672,7 @@ private fun HeaderExpanded(modifier: Modifier = Modifier) {
         )
         Spacer(modifier = Modifier.weight(1f))
         OpenXButton()
-        HomeOverflow()
+        HomeOverflow(onNavigateTo = onNavigateTo)
     }
     Spacer(Modifier.height(4.dp))
 }
@@ -966,7 +967,7 @@ internal class DownloadPageV2Test {
                 DownloadPageImplV2(
                     taskDownloadStateMap = downloader.getTaskStateMap(),
                     onActionPost = { task, state -> },
-                    onMenuOpen = {},
+                    onNavigateTo = {},
                 )
             }
         }
@@ -1011,9 +1012,13 @@ private fun OpenXButton(modifier: Modifier = Modifier) {
  * behind the drawer.
  */
 @Composable
-private fun HomeOverflow(modifier: Modifier = Modifier) {
+private fun HomeOverflow(
+    modifier: Modifier = Modifier,
+    onNavigateTo: (String) -> Unit = {},
+) {
     val context = LocalContext.current
     var expanded by remember { mutableStateOf(false) }
+    var showHowTo by remember { mutableStateOf(false) }
     val darkValue = PreferenceUtil.AppSettingsStateFlow.value.darkTheme.darkThemeValue
     Box(modifier = modifier) {
         IconButton(onClick = { expanded = true }) {
@@ -1023,6 +1028,55 @@ private fun HomeOverflow(modifier: Modifier = Modifier) {
             )
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.user_guide)) },
+                leadingIcon = { Icon(Icons.Outlined.HelpOutline, null) },
+                onClick = {
+                    expanded = false
+                    showHowTo = true
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.settings)) },
+                leadingIcon = { Icon(Icons.Outlined.Settings, null) },
+                onClick = {
+                    expanded = false
+                    onNavigateTo(Route.SETTINGS_PAGE)
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.trouble_shooting)) },
+                leadingIcon = { Icon(Icons.Outlined.Build, null) },
+                onClick = {
+                    expanded = false
+                    onNavigateTo(Route.TROUBLESHOOTING)
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.custom_command)) },
+                leadingIcon = { Icon(Icons.Outlined.Terminal, null) },
+                onClick = {
+                    expanded = false
+                    onNavigateTo(Route.TASK_LIST)
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.share_app)) },
+                leadingIcon = { Icon(Icons.Outlined.Share, null) },
+                onClick = {
+                    expanded = false
+                    context.startActivity(
+                        Intent.createChooser(
+                            Intent().apply {
+                                action = Intent.ACTION_SEND
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_TEXT, FORK_REPO_URL)
+                            },
+                            context.getString(R.string.share_app),
+                        )
+                    )
+                },
+            )
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.dark_theme)) },
                 leadingIcon = { Icon(Icons.Outlined.DarkMode, null) },
@@ -1055,4 +1109,9 @@ private fun HomeOverflow(modifier: Modifier = Modifier) {
             )
         }
     }
+    WelcomeDialog(
+        onClick = { onNavigateTo(Route.SETTINGS_PAGE) },
+        show = showHowTo,
+        onManualDismiss = { showHowTo = false },
+    )
 }

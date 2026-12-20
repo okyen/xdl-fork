@@ -166,7 +166,7 @@ fun AppEntry(dialogViewModel: DownloadDialogViewModel) {
             currentRoute = currentRoute,
             currentTopDestination = currentTopDestination,
             showQuickSettings = false,
-            gesturesEnabled = currentRoute == Route.HOME,
+            gesturesEnabled = false,
             onDismissRequest = { drawerState.close() },
             onNavigateToRoute = {
                 if (currentRoute != it) {
@@ -200,10 +200,7 @@ fun AppEntry(dialogViewModel: DownloadDialogViewModel) {
                     DownloadPageV2(
                         dialogViewModel = dialogViewModel,
                         bottomSpace = if (showBottomBar) 84.dp else 0.dp,
-                        onMenuOpen = {
-                            view.slightHapticFeedback()
-                            scope.launch { drawerState.open() }
-                        },
+                        onNavigateTo = navigateTop,
                     )
                 }
                 animatedComposable(Route.DOWNLOADS) { VideoListPage { onNavigateBack() } }

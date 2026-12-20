@@ -95,10 +95,10 @@
     <string name="close">Close</string>
     <string name="close_never_show_again">Don\'t show up again</string>
     <string name="user_guide">User guide</string>
+    <string name="share_app">Share the app</string>
     <string name="open_settings">Open settings</string>
     <string name="paste_desc">Click \"Paste\" to get video link from your clipboard.</string>
-    <string name="download_desc">Then click \"Download\" after adjusting its settings.
-    </string>
+    <string name="download_desc">Then tap Check URL and pick a quality row to start downloading right away.</string>
     <string name="download_history_desc">Check and manage in-app downloads, including videos and audio files.</string>
     <string name="check_download_settings_desc">Take a look at the download settings and make sure
         you have the latest version of yt-dlp before using it.
