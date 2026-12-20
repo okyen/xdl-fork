@@ -186,7 +186,13 @@ fun AppEntry(dialogViewModel: DownloadDialogViewModel) {
             },
         ) {
             NavHost(
-                modifier = Modifier.align(Alignment.Center),
+                // The app-level NavigationBar is drawn over the host, so a page with its own
+                // bottomBar (the history selection bar) would otherwise be hidden behind it.
+                modifier =
+                    Modifier.align(Alignment.Center).padding(
+                        bottom =
+                            if (showBottomBar && currentRoute != Route.HOME) 84.dp else 0.dp,
+                    ),
                 navController = navController,
                 startDestination = Route.HOME,
             ) {
