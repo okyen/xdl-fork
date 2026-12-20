@@ -267,6 +267,16 @@ fun DownloadPageV2(
             view.slightHapticFeedback()
             dialogViewModel.postAction(Action.ShowSheet(listOf(url)))
         },
+        onQuickFetch = { url ->
+            view.slightHapticFeedback()
+            dialogViewModel.postAction(
+                Action.FetchFormats(
+                    url = url,
+                    audioOnly = false,
+                    preferences = DownloadUtil.DownloadPreferences.createFromPreferences(),
+                )
+            )
+        },
         onMenuOpen = onMenuOpen,
     ) { task, action ->
         view.slightHapticFeedback()
@@ -374,6 +384,7 @@ fun DownloadPageImplV2(
     taskDownloadStateMap: SnapshotStateMap<Task, Task.State>,
     downloadCallback: () -> Unit = {},
     onUrlSubmit: (String) -> Unit = {},
+    onQuickFetch: (String) -> Unit = {},
     onMenuOpen: (() -> Unit) = {},
     onActionPost: (Task, UiAction) -> Unit,
 ) {
@@ -491,7 +502,7 @@ fun DownloadPageImplV2(
                     horizontalArrangement = Arrangement.spacedBy(24.dp),
                 ) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
-                        PasteField(onSubmit = onUrlSubmit)
+                        PasteField(onSubmit = onUrlSubmit, onQuickFetch = onQuickFetch)
                     }
 
                     if (filteredMap.isNotEmpty()) {
@@ -647,7 +658,7 @@ private fun HeaderExpanded(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun PasteField(onSubmit: (String) -> Unit) {
+private fun PasteField(onSubmit: (String) -> Unit, onQuickFetch: (String) -> Unit = {}) {
     val context = LocalContext.current
     val clipboard = remember {
         context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
@@ -677,6 +688,7 @@ private fun PasteField(onSubmit: (String) -> Unit) {
                             .orEmpty()
                     if (clip.isNotEmpty()) {
                         text = clip
+                        onQuickFetch(clip)
                     } else {
                         context.makeToast(R.string.paste_fail_msg)
                     }
