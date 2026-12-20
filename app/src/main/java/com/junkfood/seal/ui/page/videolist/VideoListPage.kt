@@ -91,6 +91,8 @@ import com.junkfood.seal.database.backup.BackupUtil.BackupDestination.File
 import com.junkfood.seal.database.backup.BackupUtil.toJsonString
 import com.junkfood.seal.database.backup.BackupUtil.toURLListString
 import com.junkfood.seal.database.objects.DownloadedVideoInfo
+import com.junkfood.seal.download.DownloaderV2
+import com.junkfood.seal.download.Task
 import com.junkfood.seal.ui.common.HapticFeedback.slightHapticFeedback
 import com.junkfood.seal.ui.common.LocalWindowWidthState
 import com.junkfood.seal.ui.component.BackButton
@@ -102,6 +104,9 @@ import com.junkfood.seal.ui.component.MediaHistoryCard
 import com.junkfood.seal.ui.component.SealDialog
 import com.junkfood.seal.ui.component.SealSearchBar
 import com.junkfood.seal.ui.component.VideoFilterChip
+import com.junkfood.seal.ui.page.downloadv2.TaskQueueSheet
+import com.junkfood.seal.ui.page.downloadv2.rememberTaskActionPoster
+import com.junkfood.seal.ui.page.downloadv2.taskQueueItems
 import com.junkfood.seal.ui.svg.DynamicColorImageVectors
 import com.junkfood.seal.ui.svg.drawablevectors.videoSteaming
 import com.junkfood.seal.util.AUDIO_REGEX
@@ -117,6 +122,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.androidx.compose.koinViewModel
+import org.koin.compose.koinInject
 
 fun DownloadedVideoInfo.filterByType(
     videoFilter: Boolean = false,
@@ -173,6 +179,12 @@ fun VideoListPage(viewModel: VideoListViewModel = koinViewModel(), onNavigateBac
         viewModel.durationMapFlow.collectAsStateWithLifecycle(initialValue = emptyMap())
     var isCardView by remember { mutableStateOf(HISTORY_CARD_VIEW.getBoolean()) }
     val sheetState = rememberModalBottomSheetState(initialValue = ModalBottomSheetValue.Hidden)
+    val downloader: DownloaderV2 = koinInject()
+    val taskStateMap = downloader.getTaskStateMap()
+    val taskSheetState =
+        androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = false)
+    var selectedTask by remember { mutableStateOf<Task?>(null) }
+    val postTaskAction = rememberTaskActionPoster()
     val hostState = remember { SnackbarHostState() }
 
     var currentVideoInfo by remember { mutableStateOf(DownloadedVideoInfo()) }
@@ -505,6 +517,19 @@ fun VideoListPage(viewModel: VideoListViewModel = koinViewModel(), onNavigateBac
                     }
                 }
             }
+            taskQueueItems(
+                tasks = taskStateMap.toList().sortedBy { it.second.downloadState },
+                isCardView = isCardView,
+                onActionPost = postTaskAction,
+                onMore = { task ->
+                    view.slightHapticFeedback()
+                    scope.launch {
+                        selectedTask = task
+                        delay(50)
+                        taskSheetState.show()
+                    }
+                },
+            )
             for (info in videoList) {
 
                 item(key = info.id, contentType = { info.videoPath.contains(AUDIO_REGEX) }) {
@@ -634,6 +659,16 @@ fun VideoListPage(viewModel: VideoListViewModel = koinViewModel(), onNavigateBac
             },
         )
     }
+
+    TaskQueueSheet(
+        task = selectedTask,
+        state = selectedTask?.let { taskStateMap[it] },
+        sheetState = taskSheetState,
+        onDismissRequest = {
+            scope.launch { taskSheetState.hide() }.invokeOnCompletion { selectedTask = null }
+        },
+        onActionPost = postTaskAction,
+    )
 
     var deleteFile by remember { mutableStateOf(false) }
 
