@@ -298,11 +298,23 @@ fun VideoListPage(viewModel: VideoListViewModel = koinViewModel(), onNavigateBac
         topBar = {
             LargeTopAppBar(
                 title = {
-                    Text(modifier = Modifier, text = stringResource(R.string.downloads_history))
+                    Text(
+                        modifier = Modifier,
+                        text =
+                            if (isSelectEnabled)
+                                stringResource(
+                                    R.string.selected_item_count,
+                                    selectedItemIds.size,
+                                )
+                            else stringResource(R.string.downloads_history),
+                    )
                 },
                 navigationIcon = { BackButton { onNavigateBack() } },
                 actions = {
-                    Row {
+                    // While picking, the bar keeps only the back arrow and the count, like the
+                    // reference app; search / layout / overflow mean nothing then.
+                    if (!isSelectEnabled) {
+                        Row {
                         if (fullVideoList.isNotEmpty()) {
                             IconToggleButton(
                                 modifier = Modifier,
@@ -387,6 +399,7 @@ fun VideoListPage(viewModel: VideoListViewModel = koinViewModel(), onNavigateBac
                                     },
                                 )
                             }
+                        }
                         }
                     }
                 },

@@ -242,23 +242,18 @@ fun MediaHistoryCard(
                 ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (isSelectEnabled()) {
-                Checkbox(checked = isSelected(), onCheckedChange = { onSelect() })
-                Spacer(Modifier.width(6.dp))
-            } else {
-                // The uploader avatar never reaches the history table, so an initial stands in.
-                Box(
-                    modifier =
-                        Modifier.size(30.dp).clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.secondaryContainer),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = author.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                    )
-                }
+            // The uploader avatar never reaches the history table, so an initial stands in.
+            Box(
+                modifier =
+                    Modifier.size(30.dp).clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.secondaryContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = author.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                )
             }
             Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
@@ -276,7 +271,9 @@ fun MediaHistoryCard(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            if (!isSelectEnabled()) {
+            if (isSelectEnabled()) {
+                Checkbox(checked = isSelected(), onCheckedChange = { onSelect() })
+            } else {
                 IconButton(onClick = onShowContextMenu) {
                     Icon(
                         imageVector = Icons.Outlined.MoreVert,
