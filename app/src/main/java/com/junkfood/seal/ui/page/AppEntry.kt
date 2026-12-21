@@ -203,7 +203,7 @@ fun AppEntry(dialogViewModel: DownloadDialogViewModel) {
                         onNavigateTo = navigateTop,
                     )
                 }
-                animatedComposable(Route.DOWNLOADS) { VideoListPage { onNavigateBack() } }
+                animatedComposable(Route.DOWNLOADS) { VideoListPage() }
                 animatedComposableVariant(Route.TASK_LIST) {
                     TaskListPage(
                         onNavigateBack = onNavigateBack,
