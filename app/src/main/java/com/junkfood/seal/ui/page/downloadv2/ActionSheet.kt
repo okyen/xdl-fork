@@ -298,6 +298,7 @@ fun LazyListScope.ActionButtons(
             item(key = "ShareButton") {
                 ShareButton(modifier = Modifier.animateItem()) {
                     onActionPost(task, UiAction.ShareFile(downloadState.filePath))
+onDismissRequest()
                 }
             }
         }
@@ -311,6 +312,7 @@ fun LazyListScope.ActionButtons(
             item(key = "ErrorReportButton") {
                 ErrorReportButton(modifier = Modifier.animateItem()) {
                     onActionPost(task, UiAction.CopyErrorReport(downloadState.throwable))
+onDismissRequest()
                 }
             }
         }
@@ -337,17 +339,20 @@ fun LazyListScope.ActionButtons(
     item(key = "CopyURLButton") {
         CopyURLButton(modifier = Modifier.animateItem()) {
             onActionPost(task, UiAction.CopyVideoURL)
+onDismissRequest()
         }
     }
     item(key = "OpenVideoURLButton") {
         OpenVideoURLButton(modifier = Modifier.animateItem()) {
             onActionPost(task, UiAction.OpenVideoURL(viewState.url))
+onDismissRequest()
         }
     }
     if (!viewState.thumbnailUrl.isNullOrEmpty()) {
         item(key = "OpenThumbnailURLButton") {
             OpenThumbnailURLButton(modifier = Modifier.animateItem()) {
                 onActionPost(task, UiAction.OpenThumbnailURL(viewState.thumbnailUrl))
+onDismissRequest()
             }
         }
     }

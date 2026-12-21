@@ -110,6 +110,7 @@ import com.junkfood.seal.ui.page.downloadv2.taskQueueItems
 import com.junkfood.seal.ui.svg.DynamicColorImageVectors
 import com.junkfood.seal.ui.svg.drawablevectors.videoSteaming
 import com.junkfood.seal.util.AUDIO_REGEX
+import com.junkfood.seal.util.DatabaseUtil
 import com.junkfood.seal.util.FileUtil
 import com.junkfood.seal.util.HISTORY_CARD_VIEW
 import com.junkfood.seal.util.PreferenceUtil.getBoolean
@@ -519,7 +520,7 @@ fun VideoListPage(viewModel: VideoListViewModel = koinViewModel(), onNavigateBac
             }
             taskQueueItems(
                 tasks = taskStateMap.toList().sortedBy { it.second.downloadState },
-                isCardView = isCardView,
+                historyUrls = fullVideoList.map { DatabaseUtil.normalizeUrl(it.videoUrl) }.toSet(),
                 onActionPost = postTaskAction,
                 onMore = { task ->
                     view.slightHapticFeedback()

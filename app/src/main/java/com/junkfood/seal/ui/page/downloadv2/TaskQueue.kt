@@ -1,35 +1,62 @@
 package com.junkfood.seal.ui.page.downloadv2
 
 import android.content.Intent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SheetState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import com.junkfood.seal.ui.common.HapticFeedback.slightHapticFeedback
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.junkfood.seal.R
 import com.junkfood.seal.download.DownloaderV2
 import com.junkfood.seal.download.Task
+import com.junkfood.seal.ui.common.AsyncImageImpl
+import com.junkfood.seal.ui.common.HapticFeedback.slightHapticFeedback
 import com.junkfood.seal.ui.component.SealModalBottomSheet
+import com.junkfood.seal.util.DatabaseUtil
 import com.junkfood.seal.util.FileUtil
 import com.junkfood.seal.util.getErrorReport
 import com.junkfood.seal.util.makeToast
+import com.junkfood.seal.util.toDurationText
 import org.koin.compose.koinInject
 
 /**
  * Task row actions, shared by the home page and the downloads page now that the queue is shown
  * on the latter.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun rememberTaskActionPoster(): (Task, UiAction) -> Unit {
     val context = LocalContext.current
@@ -72,43 +99,148 @@ fun rememberTaskActionPoster(): (Task, UiAction) -> Unit {
 }
 
 /**
- * Queued, running and failed tasks above the download history, in whichever row style the page
- * is using.
+ * Tasks that still need attention, rendered in the same row anatomy as the history list so the
+ * downloads page reads as one column. A completed task disappears once its link reaches the
+ * history table, which is what used to show the same video twice.
  */
 fun LazyListScope.taskQueueItems(
     tasks: List<Pair<Task, Task.State>>,
-    isCardView: Boolean,
+    historyUrls: Set<String>,
     onActionPost: (Task, UiAction) -> Unit,
     onMore: (Task) -> Unit,
 ) {
-    if (tasks.isEmpty()) return
-    items(items = tasks, key = { "task_" + it.first.id }) { (task, state) ->
-        if (isCardView) {
-            VideoCardV2(
-                modifier = Modifier.padding(bottom = 20.dp),
-                viewState = state.viewState,
-                actionButton = {
-                    ActionButton(modifier = Modifier, downloadState = state.downloadState) {
-                        onActionPost(task, it)
-                    }
-                },
-                stateIndicator = {
-                    CardStateIndicator(modifier = Modifier, downloadState = state.downloadState)
-                },
-                onButtonClick = { onMore(task) },
-            )
-        } else {
-            VideoListItem(
-                modifier = Modifier.padding(bottom = 16.dp),
-                viewState = state.viewState,
-                stateIndicator = {
-                    ListItemStateText(
-                        modifier = Modifier.padding(top = 3.dp),
-                        downloadState = state.downloadState,
+    val visible =
+        tasks
+            .filterNot { (task, state) ->
+                state.downloadState is Task.DownloadState.Completed &&
+                    historyUrls.contains(DatabaseUtil.normalizeUrl(task.url))
+            }
+            .sortedBy { it.second.downloadState }
+    if (visible.isEmpty()) return
+    items(items = visible, key = { "task_" + it.first.id }) { (task, state) ->
+        TaskRow(
+            viewState = state.viewState,
+            downloadState = state.downloadState,
+            onOpen = {
+                (state.downloadState as? Task.DownloadState.Completed)?.filePath?.let {
+                    onActionPost(task, UiAction.OpenFile(it))
+                }
+            },
+            onMore = { onMore(task) },
+        )
+    }
+}
+
+@Composable
+private fun TaskRow(
+    viewState: Task.ViewState,
+    downloadState: Task.DownloadState,
+    onOpen: () -> Unit,
+    onMore: () -> Unit,
+) {
+    val running = downloadState as? Task.DownloadState.Running
+    val durationText = viewState.duration.takeIf { it > 0 }?.toDurationText()
+    val uploader = viewState.uploader.ifBlank { viewState.extractorKey }
+    val title = viewState.title.ifBlank { viewState.url }
+
+    Row(
+        modifier = Modifier.fillMaxWidth().height(108.dp).clickable(onClick = onOpen),
+    ) {
+        Box(
+            modifier =
+                Modifier.padding(start = 16.dp, top = 8.dp)
+                    .size(90.dp)
+                    .clip(MaterialTheme.shapes.extraSmall)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+            contentAlignment = Alignment.Center,
+        ) {
+            viewState.thumbnailUrl?.let {
+                AsyncImageImpl(
+                    modifier = Modifier.fillMaxWidth().height(90.dp),
+                    model = it,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                )
+            }
+            if (running != null) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(30.dp),
+                    strokeWidth = 3.dp,
+                    progress = { running.progress },
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                )
+            }
+            if (!durationText.isNullOrEmpty() && running == null) {
+                Surface(
+                    modifier = Modifier.align(Alignment.BottomEnd),
+                    shape = MaterialTheme.shapes.extraSmall,
+                    color = Color.Black.copy(alpha = 0.68f),
+                ) {
+                    Text(
+                        text = durationText,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                     )
-                },
-                onButtonClick = { onMore(task) },
+                }
+            }
+        }
+        Box(
+            modifier =
+                Modifier.padding(start = 16.dp, top = 8.dp)
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.secondaryContainer),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = uploader.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
             )
+        }
+        Column(modifier = Modifier.padding(start = 16.dp, top = 8.dp).weight(1f)) {
+            Text(
+                text = uploader,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                modifier = Modifier.padding(top = 4.dp),
+                text = title,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Row(
+                modifier = Modifier.padding(top = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                ListItemStateText(modifier = Modifier, downloadState = downloadState)
+                if (running != null && running.progressText.isNotBlank()) {
+                    Text(
+                        text = running.progressText,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+        Box(
+            modifier = Modifier.width(48.dp).padding(top = 8.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            IconButton(onClick = onMore) {
+                Icon(
+                    modifier = Modifier.size(24.dp),
+                    imageVector = Icons.Outlined.MoreVert,
+                    contentDescription = stringResource(R.string.show_more_actions),
+                )
+            }
         }
     }
 }

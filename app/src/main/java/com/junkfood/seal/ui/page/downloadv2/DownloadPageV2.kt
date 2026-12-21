@@ -235,7 +235,14 @@ fun DownloadPageV2(
                         DownloadDialogViewModel.SelectionState.Idle
                 ) {
                     lastClippedUrl = text
-                    dialogViewModel.postAction(Action.ShowSheet(listOf(text)))
+                    // Same destination as the paste button: the quality panel, not the sheet.
+                    dialogViewModel.postAction(
+                        Action.FetchFormats(
+                            url = text,
+                            audioOnly = false,
+                            preferences = DownloadUtil.DownloadPreferences.createFromPreferences(),
+                        )
+                    )
                 }
             }
         }
@@ -514,11 +521,8 @@ private fun PasteField(onQuickFetch: (String) -> Unit = {}) {
                             ?.trim()
                             .orEmpty()
                     if (clip.isNotEmpty()) {
-                        // The reference appends the clipboard rather than replacing, and only
-                        // jumps straight to the panel when the box was still empty.
-                        val wasEmpty = text.isEmpty()
-                        text += clip
-                        if (wasEmpty) onQuickFetch(clip)
+                        text = clip
+                        onQuickFetch(clip)
                     } else {
                         context.makeToast(R.string.paste_fail_msg)
                     }

@@ -35,6 +35,29 @@ object DatabaseUtil {
 
     fun getDownloadHistoryFlow() = dao.getDownloadHistoryFlow()
 
+    /**
+     * The reference app refuses to re-fetch a link it already has, so the lookup has to survive
+     * the usual variants of the same post link (query strings, m./www., short domains).
+     */
+    suspend fun findHistoryByUrl(url: String): DownloadedVideoInfo? {
+        val target = normalizeUrl(url)
+        if (target.isEmpty()) return null
+        return getDownloadHistory().firstOrNull { normalizeUrl(it.videoUrl) == target }
+    }
+
+    fun normalizeUrl(url: String): String {
+        val base =
+            url.trim()
+                .substringBefore('?')
+                .substringBefore('#')
+                .trimEnd('/')
+                .replaceFirst(Regex("^https?://(www[.]|m[.])"), "https://")
+        return Regex("BV[0-9A-Za-z]{10}|/status/[0-9]+|/(?:video|anime|movie)/[0-9]+")
+            .find(base)
+            ?.value
+            ?: base.lowercase()
+    }
+
     private suspend fun getDownloadHistory() = dao.getDownloadHistory()
 
     fun getTemplateFlow() = dao.getTemplateFlow()

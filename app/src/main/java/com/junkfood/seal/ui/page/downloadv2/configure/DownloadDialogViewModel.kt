@@ -2,12 +2,16 @@ package com.junkfood.seal.ui.page.downloadv2.configure
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.junkfood.seal.App
+import com.junkfood.seal.R
 import com.junkfood.seal.database.objects.CommandTemplate
 import com.junkfood.seal.download.DownloaderV2
 import com.junkfood.seal.download.Task
+import com.junkfood.seal.util.DatabaseUtil
 import com.junkfood.seal.util.DownloadUtil
 import com.junkfood.seal.util.FormatCache
 import com.junkfood.seal.util.PlaylistResult
+import com.junkfood.seal.util.ToastUtil
 import com.junkfood.seal.util.VideoInfo
 import com.yausername.youtubedl_android.YoutubeDL
 import kotlinx.coroutines.Dispatchers
@@ -158,7 +162,39 @@ class DownloadDialogViewModel(private val downloader: DownloaderV2) : ViewModel(
 
     private fun fetchFormat(action: Action.FetchFormats) {
         val (url, audioOnly, preferences) = action
+        viewModelScope.launch(Dispatchers.IO) {
+            // A link already in flight is left alone; one already in the history only gets a
+            // double-tick hint, like the reference app. Terminal rows stay retryable.
+            val target = DatabaseUtil.normalizeUrl(url)
+            val inFlight =
+                downloader.getTaskStateMap().any { (task, state) ->
+                    DatabaseUtil.normalizeUrl(task.url) == target &&
+                        when (state.downloadState) {
+                            is Task.DownloadState.Idle -> true
+                            is Task.DownloadState.FetchingInfo -> true
+                            is Task.DownloadState.ReadyWithInfo -> true
+                            is Task.DownloadState.Running -> true
+                            else -> false
+                        }
+                }
+            if (inFlight) return@launch
+            if (DatabaseUtil.findHistoryByUrl(url) != null) {
+                withContext(Dispatchers.Main) {
+                    ToastUtil.makeToastSuspend(
+                        App.context.getString(R.string.already_downloaded_hint)
+                    )
+                }
+                return@launch
+            }
+            runFetchFormat(url, audioOnly, preferences)
+        }
+    }
 
+    private fun runFetchFormat(
+        url: String,
+        audioOnly: Boolean,
+        preferences: DownloadUtil.DownloadPreferences,
+    ) {
         val job =
             viewModelScope.launch(Dispatchers.IO) {
                 DownloadUtil.fetchVideoInfoFromUrl(
@@ -177,7 +213,12 @@ class DownloadDialogViewModel(private val downloader: DownloaderV2) : ViewModel(
                     }
                     .onFailure { th ->
                         withContext(Dispatchers.Main) {
-                            mSheetStateFlow.update { SheetState.Error(action, throwable = th) }
+                            mSheetStateFlow.update {
+                                SheetState.Error(
+                                    action = Action.FetchFormats(url, audioOnly, preferences),
+                                    throwable = th,
+                                )
+                            }
                         }
                     }
             }

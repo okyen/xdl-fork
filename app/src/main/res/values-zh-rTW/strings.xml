@@ -4,6 +4,7 @@
     <string name="paste_url_hint">在此處貼上URL</string>
     <string name="check_url">檢查網址</string>
     <string name="extract_audio_summary">下載並儲存音訊，而非影片</string>
+    <string name="already_downloaded_hint">✓✓ 已經下載過這條</string>
     <string name="yt_dlp_up_to_date">正在使用最新版本的 yt-dlp</string>
     <string name="url_empty">連結不可為空</string>
     <string name="settings">設定</string>
