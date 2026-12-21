@@ -79,7 +79,7 @@ android {
         applicationId = "com.junkfood.seal.zjl"
         minSdk = 24
         targetSdk = 35
-        versionCode = 200_000_290
+        versionCode = 200_000_300
         check(versionCode == currentVersionCode)
 
         buildConfigField("String", "GIT_SHA", "\"$gitSha\"")

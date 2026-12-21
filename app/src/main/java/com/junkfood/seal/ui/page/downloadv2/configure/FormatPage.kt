@@ -297,11 +297,24 @@ private fun FormatPageImpl(
 
     if (videoInfo.formats.isNullOrEmpty()) return
     val videoOnlyFormats =
-        videoInfo.formats.filter { it.vcodec != "none" && it.acodec == "none" }.reversed()
+        videoInfo.formats.filter { it.vcodec != "none" && it.acodec == "none" }.bestFirst()
     val audioOnlyFormats =
-        videoInfo.formats.filter { it.acodec != "none" && it.vcodec == "none" }.reversed()
+        videoInfo.formats
+            .filter { it.acodec != "none" && it.vcodec == "none" }
+            .sortedWith(
+                compareByDescending<Format> { it.abr ?: it.tbr ?: 0.0 }
+                    .thenByDescending { it.fileSize ?: it.fileSizeApprox ?: 0.0 },
+            )
     val videoAudioFormats =
-        videoInfo.formats.filter { it.acodec != "none" && it.vcodec != "none" }.reversed()
+        videoInfo.formats.filter { it.acodec != "none" && it.vcodec != "none" }.bestFirst()
+
+    // Recommended row = best video that already carries an audio track; fall back
+    // to yt-dlp's own pick when the stream is split.
+    val suggestedFormats: List<Format> =
+        videoAudioFormats.firstOrNull()?.let { listOf(it) }
+            ?: videoInfo.requestedFormats
+            ?: videoInfo.requestedDownloads?.flatMap { it.requestedFormats ?: emptyList() }
+            ?: emptyList()
 
     val duration = videoInfo.duration ?: 0.0
 
@@ -309,8 +322,7 @@ private fun FormatPageImpl(
     var audioOnlyItemLimit by remember { mutableIntStateOf(6) }
     var videoAudioItemLimit by remember { mutableIntStateOf(6) }
 
-    val isSuggestedFormatAvailable =
-        !videoInfo.requestedFormats.isNullOrEmpty() || !videoInfo.requestedDownloads.isNullOrEmpty()
+    val isSuggestedFormatAvailable = suggestedFormats.isNotEmpty()
 
     var isSuggestedFormatSelected by remember { mutableStateOf(isSuggestedFormatAvailable) }
 
@@ -393,10 +405,6 @@ private fun FormatPageImpl(
 
     val quickDownload = QUICK_FORMAT_DOWNLOAD.getBoolean()
     val bestAudioFormat = audioOnlyFormats.firstOrNull()
-    val suggestedFormats: List<Format> =
-        videoInfo.requestedFormats
-            ?: videoInfo.requestedDownloads?.flatMap { it.requestedFormats ?: emptyList() }
-            ?: emptyList()
 
     fun downloadNow(formats: List<Format>) {
         if (formats.isEmpty()) return
@@ -626,6 +634,7 @@ private fun FormatPageImpl(
                         SuggestedFormatItem(
                             modifier = Modifier.weight(1f),
                             videoInfo = videoInfo,
+                            formats = suggestedFormats,
                             selected = isSuggestedFormatSelected,
                             onClick = onClick,
                         )
@@ -633,6 +642,93 @@ private fun FormatPageImpl(
                 }
             }
 
+            if (videoAudioFormats.isNotEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(top = 16.dp).padding(horizontal = 12.dp),
+                    ) {
+                        FormatSubtitle(
+                            text = stringResource(R.string.video),
+                            modifier = Modifier.weight(1f).padding(vertical = 4.dp),
+                        )
+                        ClickableTextAction(
+                            visible = videoAudioItemLimit < videoAudioFormats.size,
+                            text = stringResource(R.string.show_all_items, videoAudioFormats.size),
+                        ) {
+                            hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                            videoAudioItemLimit = Int.MAX_VALUE
+                        }
+                    }
+                }
+                itemsIndexed(
+                    videoAudioFormats.subList(0, min(videoAudioItemLimit, videoAudioFormats.size))
+                ) { index, formatInfo ->
+                    FormatItem(
+                        formatInfo = formatInfo,
+                        duration = duration,
+                        selected = selectedVideoAudioFormat == index,
+                        onLongClick = { formatInfo.url.share() },
+                    ) {
+                        selectedVideoAudioFormat =
+                            if (selectedVideoAudioFormat == index) NOT_SELECTED
+                            else {
+                                selectedAudioOnlyFormats.clear()
+                                selectedVideoOnlyFormat = NOT_SELECTED
+                                isSuggestedFormatSelected = false
+                                if (quickDownload) downloadNow(listOf(formatInfo))
+                                index
+                            }
+                    }
+                }
+            }
+            if (!audioOnly) {
+                if (videoOnlyFormats.isNotEmpty())
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(top = 16.dp).padding(horizontal = 12.dp),
+                        ) {
+                            FormatSubtitle(
+                                text = stringResource(R.string.video_only),
+                                color = MaterialTheme.colorScheme.tertiary,
+                                modifier = Modifier.weight(1f).padding(vertical = 4.dp),
+                            )
+
+                            ClickableTextAction(
+                                visible = videoOnlyItemLimit < videoOnlyFormats.size,
+                                text =
+                                    stringResource(R.string.show_all_items, videoOnlyFormats.size),
+                            ) {
+                                hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                                videoOnlyItemLimit = Int.MAX_VALUE
+                            }
+                        }
+                    }
+                itemsIndexed(
+                    videoOnlyFormats.subList(0, min(videoOnlyItemLimit, videoOnlyFormats.size))
+                ) { index, formatInfo ->
+                    FormatItem(
+                        formatInfo = formatInfo,
+                        duration = duration,
+                        selected = selectedVideoOnlyFormat == index,
+                        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                        outlineColor = MaterialTheme.colorScheme.tertiary,
+                        onLongClick = { formatInfo.url.share() },
+                    ) {
+                        selectedVideoOnlyFormat =
+                            if (selectedVideoOnlyFormat == index) NOT_SELECTED
+                            else {
+                                selectedVideoAudioFormat = NOT_SELECTED
+                                isSuggestedFormatSelected = false
+                                if (quickDownload) {
+                                    downloadNow(listOf(formatInfo) + listOfNotNull(bestAudioFormat))
+                                }
+                                index
+                            }
+                    }
+                }
+            }
             if (audioOnlyFormats.isNotEmpty())
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Row(
@@ -681,95 +777,6 @@ private fun FormatPageImpl(
                     }
                 }
             }
-
-            if (!audioOnly) {
-                if (videoOnlyFormats.isNotEmpty())
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(top = 16.dp).padding(horizontal = 12.dp),
-                        ) {
-                            FormatSubtitle(
-                                text = stringResource(R.string.video_only),
-                                color = MaterialTheme.colorScheme.tertiary,
-                                modifier = Modifier.weight(1f).padding(vertical = 4.dp),
-                            )
-
-                            ClickableTextAction(
-                                visible = videoOnlyItemLimit < videoOnlyFormats.size,
-                                text =
-                                    stringResource(R.string.show_all_items, videoOnlyFormats.size),
-                            ) {
-                                hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
-                                videoOnlyItemLimit = Int.MAX_VALUE
-                            }
-                        }
-                    }
-                itemsIndexed(
-                    videoOnlyFormats.subList(0, min(videoOnlyItemLimit, videoOnlyFormats.size))
-                ) { index, formatInfo ->
-                    FormatItem(
-                        formatInfo = formatInfo,
-                        duration = duration,
-                        selected = selectedVideoOnlyFormat == index,
-                        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                        outlineColor = MaterialTheme.colorScheme.tertiary,
-                        onLongClick = { formatInfo.url.share() },
-                    ) {
-                        selectedVideoOnlyFormat =
-                            if (selectedVideoOnlyFormat == index) NOT_SELECTED
-                            else {
-                                selectedVideoAudioFormat = NOT_SELECTED
-                                isSuggestedFormatSelected = false
-                                if (quickDownload) {
-                                    downloadNow(listOf(formatInfo) + listOfNotNull(bestAudioFormat))
-                                }
-                                index
-                            }
-                    }
-                }
-            }
-            if (videoAudioFormats.isNotEmpty()) {
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(top = 16.dp).padding(horizontal = 12.dp),
-                    ) {
-                        FormatSubtitle(
-                            text = stringResource(R.string.video),
-                            modifier = Modifier.weight(1f).padding(vertical = 4.dp),
-                        )
-                        ClickableTextAction(
-                            visible = videoAudioItemLimit < videoAudioFormats.size,
-                            text = stringResource(R.string.show_all_items, videoAudioFormats.size),
-                        ) {
-                            hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
-                            videoAudioItemLimit = Int.MAX_VALUE
-                        }
-                    }
-                }
-                itemsIndexed(
-                    videoAudioFormats.subList(0, min(videoAudioItemLimit, videoAudioFormats.size))
-                ) { index, formatInfo ->
-                    FormatItem(
-                        formatInfo = formatInfo,
-                        duration = duration,
-                        selected = selectedVideoAudioFormat == index,
-                        onLongClick = { formatInfo.url.share() },
-                    ) {
-                        selectedVideoAudioFormat =
-                            if (selectedVideoAudioFormat == index) NOT_SELECTED
-                            else {
-                                selectedAudioOnlyFormats.clear()
-                                selectedVideoOnlyFormat = NOT_SELECTED
-                                isSuggestedFormatSelected = false
-                                if (quickDownload) downloadNow(listOf(formatInfo))
-                                index
-                            }
-                    }
-                }
-            }
-
             if (!audioOnly && audioOnlyFormats.isNotEmpty() && videoOnlyFormats.isNotEmpty())
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     PreferenceInfo(
@@ -1117,3 +1124,15 @@ fun UpdateSubtitleLanguageDialog(
         },
     )
 }
+
+/**
+ * yt-dlp does not guarantee a descending format list, so the panel sorts by what the user
+ * actually reads: resolution first, then frame rate, then bitrate.
+ */
+private fun List<Format>.bestFirst(): List<Format> =
+    sortedWith(
+        compareByDescending<Format> { it.height ?: 0.0 }
+            .thenByDescending { it.width ?: 0.0 }
+            .thenByDescending { it.fps ?: 0.0 }
+            .thenByDescending { it.tbr ?: it.vbr ?: 0.0 },
+    )
