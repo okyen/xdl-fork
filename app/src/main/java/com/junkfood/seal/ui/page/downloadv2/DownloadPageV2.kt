@@ -26,6 +26,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import com.junkfood.seal.App
 import com.junkfood.seal.ui.common.Route
 import com.junkfood.seal.ui.page.WelcomeDialog
 import com.junkfood.seal.util.CLIPBOARD_MONITOR
@@ -163,6 +164,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
+import java.io.File
 
 private const val TAG = "DownloadPageV2"
 
@@ -386,6 +388,32 @@ fun DownloadPageImplV2(
                     }
                 }
 
+                val downloader: DownloaderV2 = koinInject()
+                val queueMap = downloader.getTaskStateMap()
+                // The queue map has no reliable order, so pick what the card is actually for:
+                // whatever is running now, otherwise the newest finished file.
+                val latestState = run {
+                    val entries = queueMap.entries.toList()
+                    val active =
+                        entries.firstOrNull { (_, st) ->
+                            when (st.downloadState) {
+                                is Task.DownloadState.Idle -> true
+                                is Task.DownloadState.FetchingInfo -> true
+                                is Task.DownloadState.ReadyWithInfo -> true
+                                is Task.DownloadState.Running -> true
+                                else -> false
+                            }
+                        }
+                    fun completedPath(entry: Map.Entry<Task, Task.State>): String? =
+                        (entry.value.downloadState as? Task.DownloadState.Completed)?.filePath
+                    val newestDone =
+                        entries
+                            .filter { completedPath(it)?.let { p -> File(p).exists() } == true }
+                            .maxByOrNull { File(completedPath(it) ?: "").lastModified() }
+                    (active ?: newestDone ?: entries.lastOrNull())?.value
+                }
+                val context = LocalContext.current
+
                 Column(
                     modifier =
                         Modifier.fillMaxWidth()
@@ -394,6 +422,38 @@ fun DownloadPageImplV2(
                             .padding(bottom = 24.dp + bottomSpace),
                 ) {
                     PasteField(onQuickFetch = onQuickFetch)
+
+                    if (latestState != null) {
+                        Spacer(Modifier.height(14.dp))
+                        HomeTaskCard(
+                            viewState = latestState.viewState,
+                            downloadState = latestState.downloadState,
+                            onClick = {
+                                val path =
+                                    (latestState.downloadState as? Task.DownloadState.Completed)?.filePath
+                                if (path != null) {
+                                    FileUtil.openFile(path = path) {
+                                        context.makeToast(R.string.file_unavailable)
+                                    }
+                                } else {
+                                    onNavigateTo(Route.DOWNLOADS)
+                                }
+                            },
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            text =
+                                stringResource(
+                                    R.string.save_path_hint,
+                                    App.videoDownloadDir.removePrefix("/storage/emulated/0")
+                                        .ifEmpty { App.videoDownloadDir },
+                                ),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.fillMaxWidth(),
+                            textAlign = TextAlign.Center,
+                        )
+                    }
                 }
             }
         }

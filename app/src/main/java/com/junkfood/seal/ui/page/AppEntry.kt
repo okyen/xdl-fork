@@ -6,10 +6,12 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material3.Badge
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -44,6 +46,8 @@ import androidx.navigation.navArgument
 import androidx.navigation.navigation
 import com.junkfood.seal.App
 import com.junkfood.seal.R
+import com.junkfood.seal.download.DownloaderV2
+import com.junkfood.seal.download.Task
 import com.junkfood.seal.ui.common.HapticFeedback.slightHapticFeedback
 import com.junkfood.seal.ui.common.LocalWindowWidthState
 import com.junkfood.seal.ui.common.Route
@@ -79,6 +83,7 @@ import com.junkfood.seal.ui.page.videolist.VideoListPage
 import com.junkfood.seal.util.makeToast
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
+import org.koin.compose.koinInject
 
 private const val TAG = "HomeEntry"
 
@@ -234,10 +239,22 @@ fun AppEntry(dialogViewModel: DownloadDialogViewModel) {
         }
 
         if (showBottomBar) {
+            val downloader: DownloaderV2 = koinInject()
+            val activeDownloads =
+                downloader.getTaskStateMap().count { (_, state) ->
+                    when (state.downloadState) {
+                        is Task.DownloadState.Idle -> true
+                        is Task.DownloadState.FetchingInfo -> true
+                        is Task.DownloadState.ReadyWithInfo -> true
+                        is Task.DownloadState.Running -> true
+                        else -> false
+                    }
+                }
             BottomBar(
                 modifier = Modifier.align(Alignment.BottomCenter),
                 currentRoute = currentRoute,
                 onNavigate = navigateTop,
+                activeDownloads = activeDownloads,
             )
         }
     }
@@ -248,6 +265,7 @@ private fun BottomBar(
     modifier: Modifier = Modifier,
     currentRoute: String?,
     onNavigate: (String) -> Unit,
+    activeDownloads: Int = 0,
 ) {
     NavigationBar(modifier = modifier) {
         NavigationBarItem(
@@ -259,7 +277,19 @@ private fun BottomBar(
         NavigationBarItem(
             selected = currentRoute == Route.DOWNLOADS,
             onClick = { onNavigate(Route.DOWNLOADS) },
-            icon = { Icon(Icons.Outlined.FileDownload, contentDescription = null) },
+            icon = {
+                Box {
+                    Icon(Icons.Outlined.FileDownload, contentDescription = null)
+                    if (activeDownloads > 0) {
+                        Badge(
+                            modifier =
+                                Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-4).dp),
+                        ) {
+                            Text(text = activeDownloads.toString())
+                        }
+                    }
+                }
+            },
             label = { Text(stringResource(R.string.download)) },
         )
     }

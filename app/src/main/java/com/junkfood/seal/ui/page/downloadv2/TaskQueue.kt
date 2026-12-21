@@ -51,6 +51,11 @@ import com.junkfood.seal.util.FileUtil
 import com.junkfood.seal.util.getErrorReport
 import com.junkfood.seal.util.makeToast
 import com.junkfood.seal.util.toDurationText
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.IconButtonDefaults
 import org.koin.compose.koinInject
 
 /**
@@ -267,5 +272,97 @@ fun TaskQueueSheet(
             onDismissRequest = onDismissRequest,
             onActionPost = onActionPost,
         )
+    }
+}
+/**
+ * The reference app keeps the latest download on the home page right under the buttons, so the
+ * user gets feedback without leaving the tab: 88dp thumbnail with a 52dp play/progress circle,
+ * then a 32dp avatar, the uploader and two lines of the post text.
+ */
+@Composable
+fun HomeTaskCard(
+    viewState: Task.ViewState,
+    downloadState: Task.DownloadState?,
+    onClick: () -> Unit,
+) {
+    val running =
+        downloadState as? Task.DownloadState.Running ?: downloadState as? Task.DownloadState.FetchingInfo
+    val uploader = viewState.uploader.ifBlank { viewState.extractorKey }
+    val title = viewState.title.ifBlank { viewState.url }
+    Row(
+        modifier =
+            Modifier.fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainer)
+                .height(88.dp)
+                .clickable(onClick = onClick),
+    ) {
+        Box(
+            modifier = Modifier.size(88.dp).background(MaterialTheme.colorScheme.surfaceContainerHighest),
+            contentAlignment = Alignment.Center,
+        ) {
+            viewState.thumbnailUrl?.let {
+                AsyncImageImpl(
+                    modifier = Modifier.fillMaxWidth().height(88.dp),
+                    model = it,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                )
+            }
+            if (running != null) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(52.dp),
+                    strokeWidth = 4.dp,
+                    progress = {
+                        (downloadState as? Task.DownloadState.Running)?.progress ?: 0f
+                    },
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                )
+            } else {
+                FilledIconButton(
+                    onClick = onClick,
+                    modifier = Modifier.size(52.dp),
+                    colors =
+                        IconButtonDefaults.filledIconButtonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                        ),
+                ) {
+                    Icon(Icons.Rounded.PlayArrow, stringResource(R.string.open_file))
+                }
+            }
+        }
+        Column(modifier = Modifier.padding(start = 16.dp, end = 12.dp).weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier =
+                        Modifier.size(32.dp).clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.secondaryContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = uploader.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    text = uploader,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Text(
+                modifier = Modifier.padding(top = 6.dp),
+                text = title,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
