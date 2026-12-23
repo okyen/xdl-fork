@@ -67,6 +67,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -294,6 +295,11 @@ private fun FormatPageImpl(
     onDownloadPressed: (FormatConfig) -> Unit = { _ -> },
 ) {
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+    val keyboardController = LocalSoftwareKeyboardController.current
+
+    // The panel opens straight from the URL field, so the keyboard would otherwise stay up
+    // and cover half the list.
+    LaunchedEffect(Unit) { keyboardController?.hide() }
 
     if (videoInfo.formats.isNullOrEmpty()) return
     val videoOnlyFormats =
@@ -478,7 +484,8 @@ private fun FormatPageImpl(
             state = lazyGridState,
             verticalArrangement = Arrangement.spacedBy(8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            columns = GridCells.Adaptive(150.dp),
+            // One row per quality like the reference app; only wide windows get a second.
+            columns = GridCells.Adaptive(320.dp),
             contentPadding = PaddingValues(8.dp),
         ) {
             videoInfo.run {

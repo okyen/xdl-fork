@@ -381,10 +381,10 @@ fun FormatItem(
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleSmall,
-                minLines = 2,
+                minLines = 1,
                 maxLines = 2,
                 color = animatedTitleColor,
-                overflow = TextOverflow.Clip,
+                overflow = TextOverflow.Ellipsis,
             )
 
             Row(
