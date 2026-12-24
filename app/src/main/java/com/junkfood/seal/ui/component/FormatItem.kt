@@ -88,19 +88,20 @@ fun FormatVideoPreview(
                     isAudio = false,
                     contentDescription = stringResource(id = R.string.thumbnail),
                 )
-                Surface(
-                    modifier = Modifier.padding(2.dp).align(Alignment.BottomEnd),
-                    color = Color.Black.copy(alpha = 0.68f),
-                    shape = MaterialTheme.shapes.extraSmall,
-                ) {
-                    val durationText = duration.toDurationText()
-                    Text(
-                        modifier = Modifier.padding(horizontal = 4.dp),
-                        text = durationText,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color.White,
-                    )
-                }
+                if (duration > 0)
+                    Surface(
+                        modifier = Modifier.padding(2.dp).align(Alignment.BottomEnd),
+                        color = Color.Black.copy(alpha = 0.68f),
+                        shape = MaterialTheme.shapes.extraSmall,
+                    ) {
+                        val durationText = duration.toDurationText()
+                        Text(
+                            modifier = Modifier.padding(horizontal = 4.dp),
+                            text = durationText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White,
+                        )
+                    }
             }
 
             Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.Top) {
@@ -228,7 +229,8 @@ fun SuggestedFormatItem(
                 (format.fileSize ?: format.fileSizeApprox ?: (duration * (format.tbr ?: 0.0) * 125))
             // kbps -> bytes 1000/8
         }
-    val fileSizeText = totalFileSize.toFileSizeText()
+    // Direct file links report no size and no bitrate, so a computed 0 would print "0.00 MB".
+    val fileSizeText = if (totalFileSize > 0) totalFileSize.toFileSizeText() else ""
 
     val totalTbr =
         requestedFormats.fold(initial = 0.0) { acc: Double, format: Format ->
@@ -293,7 +295,8 @@ fun FormatItem(
             }
 
         val fileSize = fileSize ?: fileSizeApprox ?: (tbr?.times(duration * 125))
-        val fileSizeText = fileSize.toFileSizeText()
+        val fileSizeText =
+            if (fileSize != null && fileSize > 0) fileSize.toFileSizeText() else ""
 
         val firstLineText =
             connectWithDelimiter(

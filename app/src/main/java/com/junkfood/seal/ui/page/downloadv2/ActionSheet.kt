@@ -1,6 +1,7 @@
 package com.junkfood.seal.ui.page.downloadv2
 
 import android.content.res.Configuration
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
@@ -101,13 +102,17 @@ private fun PlayButton(modifier: Modifier = Modifier, onClick: () -> Unit) {
 }
 
 @Composable
-private fun ResumeButton(modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun ResumeButton(
+    modifier: Modifier = Modifier,
+    @StringRes labelRes: Int = R.string.resume,
+    onClick: () -> Unit,
+) {
     ActionSheetPrimaryButton(
         modifier = modifier,
         containerColor = LocalFixedColorRoles.current.tertiaryFixed,
         contentColor = LocalFixedColorRoles.current.onTertiaryFixedVariant,
         imageVector = Icons.Outlined.RestartAlt,
-        text = stringResource(R.string.resume),
+        text = stringResource(labelRes),
         onClick = onClick,
     )
 }
@@ -304,7 +309,10 @@ onDismissRequest()
         }
         is Error -> {
             item(key = "ResumeButton") {
-                ResumeButton(modifier = Modifier.animateItem()) {
+                ResumeButton(
+                    modifier = Modifier.animateItem(),
+                    labelRes = R.string.retry,
+                ) {
                     onActionPost(task, UiAction.Resume)
                     onDismissRequest()
                 }

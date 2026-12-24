@@ -8,6 +8,7 @@ import com.junkfood.seal.database.objects.CommandTemplate
 import com.junkfood.seal.download.DownloaderV2
 import com.junkfood.seal.download.Task
 import com.junkfood.seal.util.DatabaseUtil
+import com.junkfood.seal.util.DiagLog
 import com.junkfood.seal.util.DownloadUtil
 import com.junkfood.seal.util.FormatCache
 import com.junkfood.seal.util.PlaylistResult
@@ -177,8 +178,12 @@ class DownloadDialogViewModel(private val downloader: DownloaderV2) : ViewModel(
                             else -> false
                         }
                 }
-            if (inFlight) return@launch
+            if (inFlight) {
+                DiagLog.record("fetch", "skip in-flight $target")
+                return@launch
+            }
             if (DatabaseUtil.findHistoryByUrl(url) != null) {
+                DiagLog.record("fetch", "skip already-downloaded $target")
                 withContext(Dispatchers.Main) {
                     ToastUtil.makeToastSuspend(
                         App.context.getString(R.string.already_downloaded_hint)
@@ -186,6 +191,7 @@ class DownloadDialogViewModel(private val downloader: DownloaderV2) : ViewModel(
                 }
                 return@launch
             }
+            DiagLog.record("fetch", "start $target audioOnly=$audioOnly")
             runFetchFormat(url, audioOnly, preferences)
         }
     }
@@ -224,6 +230,9 @@ class DownloadDialogViewModel(private val downloader: DownloaderV2) : ViewModel(
             }
 
         mSheetStateFlow.update { SheetState.Loading(taskKey = "FetchFormat_$url", job = job) }
+        // Without this the sheet stays Hidden, so both the spinner and a failed fetch render
+        // nothing at all and 检查网址 looks dead to the user.
+        mSheetValueFlow.update { SheetValue.Expanded }
     }
 
     private fun downloadWithPreset(

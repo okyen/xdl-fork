@@ -441,6 +441,7 @@
     <string name="select_multiple_link">Select from %1$d links</string>
     <string name="show_navigation_drawer">Show navigation drawer</string>
     <string name="resume">Resume</string>
+    <string name="retry">Retry</string>
     <string name="delete">Delete</string>
     <string name="media_info">Media info</string>
     <string name="trouble_shooting">Troubleshooting</string>

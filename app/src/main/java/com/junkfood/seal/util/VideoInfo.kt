@@ -94,7 +94,9 @@ data class Format(
     @SerialName("filesize") val fileSize: Double? = null,
     @SerialName("filesize_approx") val fileSizeApprox: Double? = null,
 ) {
-    fun isAudioOnly(): Boolean = vcodec == null || vcodec == "none"
+    // A missing vcodec means yt-dlp never probed the stream (direct file links), not that the
+    // format has no video - treating it as audio-only made plain .mp4 URLs download as m4a.
+    fun isAudioOnly(): Boolean = vcodec == "none"
 
     fun isVideoOnly(): Boolean = acodec == null || acodec == "none"
 

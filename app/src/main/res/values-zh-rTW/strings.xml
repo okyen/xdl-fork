@@ -444,6 +444,7 @@
     <string name="download_queue">下載佇列</string>
     <string name="show_navigation_drawer">顯示導覽匣</string>
     <string name="resume">繼續</string>
+    <string name="retry">重試</string>
     <string name="delete">刪除</string>
     <string name="media_info">媒體資訊</string>
     <string name="trouble_shooting">疑難排解</string>
