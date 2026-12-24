@@ -57,6 +57,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.IconButtonDefaults
 import org.koin.compose.koinInject
+import java.io.File
 
 /**
  * Task row actions, shared by the home page and the downloads page now that the queue is shown
@@ -117,8 +118,13 @@ fun LazyListScope.taskQueueItems(
     val visible =
         tasks
             .filterNot { (task, state) ->
-                state.downloadState is Task.DownloadState.Completed &&
-                    historyUrls.contains(DatabaseUtil.normalizeUrl(task.url))
+                val completed = state.downloadState as? Task.DownloadState.Completed
+                // Deleting the history row must not bring the task back as a "downloaded" link to
+                // a file that no longer exists, so a record-less task stays visible only while its
+                // file is still on disk.
+                completed != null &&
+                    (historyUrls.contains(DatabaseUtil.normalizeUrl(task.url)) ||
+                        completed.filePath?.let { File(it).exists() } != true)
             }
             .sortedBy { it.second.downloadState }
     if (visible.isEmpty()) return

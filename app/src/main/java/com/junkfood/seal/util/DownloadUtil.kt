@@ -3,6 +3,7 @@ package com.junkfood.seal.util
 import android.database.sqlite.SQLiteDatabase
 import android.content.Context
 import java.io.File
+import java.security.MessageDigest
 import android.database.sqlite.SQLiteDatabase.OPEN_READONLY
 import android.media.MediaCodecList
 import android.os.Build
@@ -376,6 +377,12 @@ object DownloadUtil {
     private fun YoutubeDLRequest.useDownloadArchive(): YoutubeDLRequest =
         this.addOption("--download-archive", context.getArchiveFile().absolutePath)
 
+    private fun urlHash(url: String): String =
+        MessageDigest.getInstance("SHA-256")
+            .digest(url.trim().substringBefore('#').toByteArray())
+            .joinToString("") { "%02x".format(it) }
+            .take(6)
+
     @CheckResult
     fun getCookieListFromDatabase(): Result<List<Cookie>> = runCatching {
         CookieManager.getInstance().run {
@@ -700,6 +707,18 @@ object DownloadUtil {
             val pathBuilder = StringBuilder()
             val outputBuilder = StringBuilder()
 
+            // For a direct link yt-dlp reports the URL stem as both title and id, so two hosts
+            // serving "movie.mp4" resolve to the same output path. It then prints "has already
+            // been downloaded", exits 0, and still stamps this video's metadata into the other
+            // file — while onFinishDownloading records that file as this task's result. Site
+            // ids are already unique, so only the generic extractor needs a per-URL discriminator.
+            val effectiveId =
+                if (videoInfo.extractor.equals("generic", ignoreCase = true) ||
+                    videoInfo.extractorKey.equals("generic", ignoreCase = true)
+                )
+                    "${videoInfo.id}-${urlHash(url)}"
+                else videoInfo.id
+
             request
                 .apply {
                     addOption("--no-mtime")
@@ -722,7 +741,7 @@ object DownloadUtil {
                     if (useDownloadArchive) {
                         val archiveFile = context.getArchiveFile()
                         val archiveFileContent = archiveFile.readText()
-                        if (archiveFileContent.contains("${videoInfo.extractor} ${videoInfo.id}")) {
+                        if (archiveFileContent.contains("${videoInfo.extractor} $effectiveId")) {
                             return Result.failure(
                                 YoutubeDLException(
                                     context.getString(R.string.download_archive_error)
@@ -790,6 +809,10 @@ object DownloadUtil {
                             "--download-sections",
                             "*%d-%d".format(locale = Locale.US, it.start, it.end),
                         )
+                    }
+                    if (effectiveId != videoInfo.id) {
+                        addCommands(listOf("--replace-in-metadata", "id", ".+", effectiveId))
+                        DiagLog.record("naming", "direct link id ${videoInfo.id} -> $effectiveId")
                     }
                     if (newTitle.isNotEmpty()) {
                         addCommands(listOf("--replace-in-metadata", "title", ".+", newTitle))

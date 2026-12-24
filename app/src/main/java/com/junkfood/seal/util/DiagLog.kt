@@ -29,7 +29,7 @@ object DiagLog {
 
     private fun redact(text: String): String =
         text
-            .replace(Regex("--cookies(?:[= ][^\\s\"]+)?"), "--cookies <file>")
+            .replace(Regex("--cookies(?![\\w-])(?:[= ][^\\s\"]+)?"), "--cookies <file>")
             .replace(Regex("(auth_token|ct0|_twitter_sess|guest_id)=([^&;\\s\"=]{4,})"), "$1=<redacted>")
             .replace(Regex("(?i)user-agent:?\\s*[^\\n;\"]{6,}"), "user-agent=<set>")
 
@@ -57,11 +57,10 @@ object DiagLog {
                 .take(8)
         }.getOrDefault("?")
 
-    private fun cookieSummary(): String {
-        val imported = DownloadUtil.getImportedCookiesFile(App.context)
-        if (!imported.isFile) return "no imported file"
+    private fun cookieSummary(file: File = DownloadUtil.getImportedCookiesFile(App.context)): String {
+        if (!file.isFile) return "no file"
         val rows = runCatching {
-            imported.readLines().filter { !it.startsWith("#") && it.split("\t").size >= 7 }
+            file.readLines().filter { !it.startsWith("#") && it.split("\t").size >= 7 }
         }.getOrDefault(emptyList())
         val domains = rows.mapNotNull { it.split("\t").getOrNull(0) }.distinct()
         val names = rows.mapNotNull { it.split("\t").getOrNull(5) }.distinct()
@@ -113,6 +112,7 @@ object DiagLog {
             appendLine("  imported   : ${if (DownloadUtil.getImportedCookiesFile(ctx).isFile) DownloadUtil.getImportedCookiesFile(ctx).length().toString() + " B" else "absent"}")
             appendLine("  contents   : ${cookieSummary()}")
             appendLine("  materialized: ${if (cookiesFile.isFile) cookiesFile.length().toString() + " B" else "absent"}")
+            appendLine("  materializedKeys: ${cookieSummary(cookiesFile)}")
             appendLine("  userAgent  : ${if (USER_AGENT.getBoolean()) USER_AGENT_STRING.getString("").take(40) else "off"}")
             appendLine("  proxy      : ${PROXY.getBoolean()} ${PROXY_URL.getString("").isNotEmpty()}")
             appendLine("  forceIPv4  : ${FORCE_IPV4.getBoolean()}")
