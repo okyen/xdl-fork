@@ -304,6 +304,13 @@ private enum class DragKind {
     SEEK,
 }
 
+private fun dragKindFor(downX: Float, width: Int): DragKind =
+    when {
+        downX < width / 3f -> DragKind.BRIGHTNESS
+        downX > width * 2f / 3f -> DragKind.VOLUME
+        else -> DragKind.SEEK
+    }
+
 private class Hud(val icon: androidx.compose.ui.graphics.vector.ImageVector, val text: String)
 
 /** Values captured when a drag begins, so each move event is measured from the same baseline. */
@@ -319,9 +326,11 @@ private fun applyBrightness(window: Window?, value: Float) {
 }
 
 /**
- * Brightness on the left half, volume on the right, seek across the middle. Only drags are
- * consumed: a gesture that never crosses the touch slop leaves the events untouched so
- * PlayerView's own tap-to-toggle-controller keeps working.
+ * Brightness in the left third, seek in the middle third, volume in the right third. The zone is
+ * chosen from where the finger lands, not from which way it moves, so one gesture cannot flip
+ * between adjusting brightness and scrubbing. Only drags are consumed: a gesture that never
+ * crosses the touch slop leaves the events untouched so PlayerView's own tap-to-toggle-controller
+ * keeps working.
  */
 private fun Modifier.videoGestures(
     skip: (Offset) -> Boolean,
@@ -350,17 +359,20 @@ private fun Modifier.videoGestures(
                 totalY += position.y - last.y
                 last = position
                 if (kind == null && (abs(totalX) > slop || abs(totalY) > slop)) {
-                    kind =
-                        if (abs(totalX) > abs(totalY)) DragKind.SEEK
-                        else if (down.position.x < size.width / 2f) DragKind.BRIGHTNESS else DragKind.VOLUME
+                    kind = dragKindFor(down.position.x, size.width)
                     onStart(kind!!)
                 }
                 val active = kind
                 if (active != null) {
                     change.consume()
-                    // Vertical is reported as an offset from where the drag started, so repeated
-                    // move events cannot compound on top of a value they already changed.
-                    onDrag(active, -totalY / size.height, totalX, size.width)
+                    // A vertical wiggle inside the seek column is not a scrub; showing "+0s" for
+                    // it would only make the gesture feel unreliable.
+                    if (active != DragKind.SEEK || abs(totalX) >= abs(totalY)) {
+                        // Vertical is reported as an offset from where the drag started, so
+                        // repeated move events cannot compound on top of a value they already
+                        // changed.
+                        onDrag(active, -totalY / size.height, totalX, size.width)
+                    }
                 }
             }
             when (kind) {
