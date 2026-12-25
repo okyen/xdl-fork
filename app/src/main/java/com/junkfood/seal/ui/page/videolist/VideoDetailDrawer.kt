@@ -23,6 +23,7 @@ import androidx.compose.material.ExperimentalMaterialApi
 import androidx.compose.material.ModalBottomSheetState
 import androidx.compose.material.ModalBottomSheetValue
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Article
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.FileDownload
@@ -125,6 +126,18 @@ fun VideoDetailDrawer(
                 ToastUtil.makeToast(context.getString(R.string.link_copied))
                 onDismissRequest()
             },
+            onCopyAll = {
+                // Records taken before the description column existed fall back to the title,
+                // which the extractor truncates; the link is appended either way.
+                val body = videoDescription.ifBlank { videoTitle }
+                clipboardManager.setText(
+                    AnnotatedString(
+                        listOf(body, videoUrl).filter { it.isNotBlank() }.joinToString("\n")
+                    )
+                )
+                ToastUtil.makeToast(context.getString(R.string.info_copied))
+                onDismissRequest()
+            },
         )
     }
 }
@@ -159,6 +172,7 @@ fun VideoDetailDrawerImpl(
     onOpenLink: () -> Unit = {},
     onOpenFile: () -> Unit = {},
     onCopyLink: () -> Unit = {},
+    onCopyAll: () -> Unit = {},
     onShareFile: () -> Unit = {},
 ) {
     SealModalBottomSheetM2(sheetState = sheetState, contentPadding = PaddingValues(vertical = 8.dp), sheetContent = {
@@ -167,6 +181,7 @@ fun VideoDetailDrawerImpl(
             SheetActionRow(Icons.Outlined.PlayArrow, stringResource(R.string.open_file), onOpenFile)
         }
         SheetActionRow(Icons.Outlined.ContentCopy, stringResource(R.string.copy_link), onCopyLink)
+        SheetActionRow(Icons.Outlined.Article, stringResource(R.string.copy_all), onCopyAll)
         SheetActionRow(
             Icons.Outlined.OpenInNew,
             stringResource(R.string.open_source_post),

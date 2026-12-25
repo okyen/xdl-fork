@@ -45,6 +45,7 @@ import com.junkfood.seal.download.DownloaderV2
 import com.junkfood.seal.download.Task
 import com.junkfood.seal.ui.common.AsyncImageImpl
 import com.junkfood.seal.ui.common.HapticFeedback.slightHapticFeedback
+import com.junkfood.seal.ui.common.LocalVideoPlayerLauncher
 import com.junkfood.seal.ui.component.SealModalBottomSheet
 import com.junkfood.seal.util.DatabaseUtil
 import com.junkfood.seal.util.FileUtil
@@ -69,6 +70,7 @@ fun rememberTaskActionPoster(): (Task, UiAction) -> Unit {
     val view = LocalView.current
     val clipboardManager = LocalClipboardManager.current
     val uriHandler = LocalUriHandler.current
+    val playVideo = LocalVideoPlayerLauncher.current
     val downloader: DownloaderV2 = koinInject()
 
     return { task, action ->
@@ -88,9 +90,7 @@ fun rememberTaskActionPoster(): (Task, UiAction) -> Unit {
                 context.makeToast(R.string.link_copied)
             }
             is UiAction.OpenFile -> {
-                action.filePath?.let {
-                    FileUtil.openFile(path = it) { context.makeToast(R.string.file_unavailable) }
-                }
+                action.filePath?.let { playVideo(it) }
             }
             is UiAction.OpenThumbnailURL -> uriHandler.openUri(action.url)
             is UiAction.OpenVideoURL -> uriHandler.openUri(action.url)

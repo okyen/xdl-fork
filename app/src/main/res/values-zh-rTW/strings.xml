@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="paste_msg">貼上 URL</string>
+    <string name="paste_msg">貼上 URL</string>
     <string name="paste_url_hint">在此處貼上URL</string>
     <string name="check_url">檢查網址</string>
     <string name="extract_audio_summary">下載並儲存音訊，而非影片</string>
@@ -131,6 +131,7 @@
     <string name="status_downloading">正在下載</string>
     <string name="status_fetching_video_info">正在擷取資訊</string>
     <string name="open_file">開啟檔案</string>
+    <string name="cannot_play_here">這裡放不了這個檔案，改用其他應用程式開啟</string>
     <string name="restart">重新啟動</string>
     <string name="status_error">錯誤</string>
     <string name="video_resolution">影片解析度</string>
@@ -167,6 +168,7 @@
     <string name="card_view">卡片檢視</string>
     <string name="list_view">清單檢視</string>
     <string name="copy_link">複製連結</string>
+    <string name="copy_all">全部複製</string>
     <string name="copy_error_report">複製報告</string>
     <string name="concurrent_download_desc">以更多執行緒下載 M3U8/MPD 影片</string>
     <string name="import_from_clipboard">從剪貼簿匯入</string>

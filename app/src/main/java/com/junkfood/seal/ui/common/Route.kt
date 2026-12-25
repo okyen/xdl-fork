@@ -9,6 +9,7 @@ object Route {
     const val FORMAT_SELECTION = "format"
     const val TASK_LIST = "task_list"
     const val TASK_LOG = "task_log"
+    const val PLAYER = "player"
 
     const val SETTINGS_PAGE = "settings_page"
 
@@ -34,6 +35,7 @@ object Route {
 
     const val TASK_HASHCODE = "task_hashcode"
     const val TEMPLATE_ID = "template_id"
+    const val MEDIA_PATH = "media_path"
 }
 
 infix fun String.arg(arg: String) = "$this/{$arg}"

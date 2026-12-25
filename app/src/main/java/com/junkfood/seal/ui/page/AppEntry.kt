@@ -1,6 +1,7 @@
 package com.junkfood.seal.ui.page
 
 import android.app.Activity
+import android.net.Uri
 import android.webkit.CookieManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -21,6 +22,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -34,6 +36,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -49,6 +53,7 @@ import com.junkfood.seal.R
 import com.junkfood.seal.download.DownloaderV2
 import com.junkfood.seal.download.Task
 import com.junkfood.seal.ui.common.HapticFeedback.slightHapticFeedback
+import com.junkfood.seal.ui.common.LocalVideoPlayerLauncher
 import com.junkfood.seal.ui.common.LocalWindowWidthState
 import com.junkfood.seal.ui.common.Route
 import com.junkfood.seal.ui.common.animatedComposable
@@ -60,6 +65,7 @@ import com.junkfood.seal.ui.page.command.TaskListPage
 import com.junkfood.seal.ui.page.command.TaskLogPage
 import com.junkfood.seal.ui.page.downloadv2.configure.DownloadDialogViewModel
 import com.junkfood.seal.ui.page.downloadv2.DownloadPageV2
+import com.junkfood.seal.ui.page.player.PlayerPage
 import com.junkfood.seal.ui.page.settings.SettingsPage
 import com.junkfood.seal.ui.page.settings.about.AboutPage
 import com.junkfood.seal.ui.page.settings.about.CreditsPage
@@ -190,17 +196,25 @@ fun AppEntry(dialogViewModel: DownloadDialogViewModel) {
                 )
             },
         ) {
-            NavHost(
-                // The app-level NavigationBar is drawn over the host, so a page with its own
-                // bottomBar (the history selection bar) would otherwise be hidden behind it.
-                modifier =
-                    Modifier.align(Alignment.Center).padding(
-                        bottom =
-                            if (showBottomBar && currentRoute != Route.HOME) 84.dp else 0.dp,
-                    ),
-                navController = navController,
-                startDestination = Route.HOME,
+            CompositionLocalProvider(
+                LocalVideoPlayerLauncher provides
+                    { path ->
+                        navController.navigate("${Route.PLAYER}/${Uri.encode(path)}") {
+                            launchSingleTop = true
+                        }
+                    }
             ) {
+                NavHost(
+                    // The app-level NavigationBar is drawn over the host, so a page with its own
+                    // bottomBar (the history selection bar) would otherwise be hidden behind it.
+                    modifier =
+                        Modifier.align(Alignment.Center).padding(
+                            bottom =
+                                if (showBottomBar && currentRoute != Route.HOME) 84.dp else 0.dp,
+                        ),
+                    navController = navController,
+                    startDestination = Route.HOME,
+                ) {
                 animatedComposable(Route.HOME) {
                     DownloadPageV2(
                         dialogViewModel = dialogViewModel,
@@ -225,6 +239,25 @@ fun AppEntry(dialogViewModel: DownloadDialogViewModel) {
                     )
                 }
 
+                slideInVerticallyComposable(
+                    Route.PLAYER arg Route.MEDIA_PATH,
+                    arguments = listOf(navArgument(Route.MEDIA_PATH) { type = NavType.StringType }),
+                ) {
+                    PlayerPage(
+                        path = it.arguments?.getString(Route.MEDIA_PATH).orEmpty(),
+                        // Not the shared onNavigateBack: that one is gated on RESUMED, which is
+                        // false while the fallback player app is already covering us.
+                        onNavigateBack = {
+                            if (
+                                navController.currentDestination?.route ==
+                                    Route.PLAYER arg Route.MEDIA_PATH
+                            ) {
+                                navController.popBackStack()
+                            }
+                        },
+                    )
+                }
+
                 settingsGraph(
                     onNavigateBack = onNavigateBack,
                     onNavigateTo = { route ->
@@ -232,6 +265,7 @@ fun AppEntry(dialogViewModel: DownloadDialogViewModel) {
                     },
                     cookiesViewModel = cookiesViewModel,
                 )
+            }
             }
 
             AppUpdater()
@@ -268,13 +302,19 @@ private fun BottomBar(
     activeDownloads: Int = 0,
 ) {
     NavigationBar(modifier = modifier) {
+        // NavigationBarItem merges its descendants, which leaves the label TextView reporting
+        // [0,0][0,0]; the description lands on the item node that actually owns the bounds.
+        val homeLabel = stringResource(R.string.home)
+        val downloadsLabel = stringResource(R.string.download)
         NavigationBarItem(
+            modifier = Modifier.semantics { contentDescription = homeLabel },
             selected = currentRoute == Route.HOME,
             onClick = { onNavigate(Route.HOME) },
             icon = { Icon(Icons.Outlined.Home, contentDescription = null) },
-            label = { Text(stringResource(R.string.home)) },
+            label = { Text(homeLabel) },
         )
         NavigationBarItem(
+            modifier = Modifier.semantics { contentDescription = downloadsLabel },
             selected = currentRoute == Route.DOWNLOADS,
             onClick = { onNavigate(Route.DOWNLOADS) },
             icon = {
@@ -290,7 +330,7 @@ private fun BottomBar(
                     }
                 }
             },
-            label = { Text(stringResource(R.string.download)) },
+            label = { Text(downloadsLabel) },
         )
     }
 }

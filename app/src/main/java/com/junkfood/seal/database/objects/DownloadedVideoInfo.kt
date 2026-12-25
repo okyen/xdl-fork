@@ -16,6 +16,8 @@ data class DownloadedVideoInfo(
     val thumbnailUrl: String,
     val videoPath: String,
     @ColumnInfo(defaultValue = "Unknown") val extractor: String = "Unknown",
+    // Full post text from yt-dlp's description; the title is truncated by the extractor.
+    @ColumnInfo(defaultValue = "") val videoDescription: String = "",
 ) {
     @Ignore
     constructor() :
@@ -27,5 +29,6 @@ data class DownloadedVideoInfo(
             thumbnailUrl = "Thumbnail",
             videoPath = "Path",
             extractor = "Unknown",
+            videoDescription = "",
         )
 }

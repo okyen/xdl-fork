@@ -79,7 +79,7 @@ android {
         applicationId = "com.junkfood.seal.zjl"
         minSdk = 24
         targetSdk = 35
-        versionCode = 200_000_330
+        versionCode = 200_000_340
         check(versionCode == currentVersionCode)
 
         buildConfigField("String", "GIT_SHA", "\"$gitSha\"")
@@ -205,6 +205,10 @@ dependencies {
     implementation(libs.bundles.accompanist)
 
     implementation(libs.coil.kt.compose)
+
+    implementation(libs.androidx.media3.common)
+    implementation(libs.androidx.media3.exoplayer)
+    implementation(libs.androidx.media3.ui)
 
     implementation(libs.kotlinx.serialization.json)
 

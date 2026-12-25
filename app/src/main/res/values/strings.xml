@@ -23,7 +23,7 @@
     <string name="language">Display language</string>
     <string name="language_settings">Set display language</string>
     <string name="task_running">An existing download task is already running</string>
-    <string name="paste_msg">Paste URL</string>
+    <string name="paste_msg">Paste URL</string>
     <string name="paste_url_hint">Paste URL here</string>
     <string name="check_url">Check URL</string>
     <string name="paste_fail_msg">Could not match the URL in the clipboard</string>
@@ -166,6 +166,7 @@
     <string name="status_canceled">Canceled</string>
     <string name="status_fetching_video_info">Fetching info</string>
     <string name="open_file">Open file</string>
+    <string name="cannot_play_here">Can\'t play this file here, opening it with another app</string>
     <string name="restart">Restart</string>
     <string name="status_error">Error</string>
     <string name="copy">Copy</string>
@@ -173,6 +174,7 @@
     <string name="card_view">Card view</string>
     <string name="list_view">List view</string>
     <string name="copy_link">Copy link</string>
+    <string name="copy_all">Copy all</string>
     <string name="copy_error_report">Copy report</string>
     <string name="video_resolution">Video resolution</string>
     <string name="video_file_size">Video file size</string>

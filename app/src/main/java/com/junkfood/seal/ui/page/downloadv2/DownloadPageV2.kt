@@ -137,6 +137,7 @@ import com.junkfood.seal.download.Task.DownloadState.Running
 import com.junkfood.seal.ui.common.HapticFeedback.slightHapticFeedback
 import com.junkfood.seal.ui.common.LocalDarkTheme
 import com.junkfood.seal.ui.common.LocalFixedColorRoles
+import com.junkfood.seal.ui.common.LocalVideoPlayerLauncher
 import com.junkfood.seal.ui.common.LocalWindowWidthState
 import com.junkfood.seal.ui.component.SealModalBottomSheet
 import com.junkfood.seal.ui.component.SelectionGroupDefaults
@@ -153,7 +154,6 @@ import com.junkfood.seal.ui.svg.DynamicColorImageVectors
 import com.junkfood.seal.ui.svg.drawablevectors.download
 import com.junkfood.seal.ui.theme.SealTheme
 import com.junkfood.seal.util.DownloadUtil
-import com.junkfood.seal.util.FileUtil
 import com.junkfood.seal.util.getErrorReport
 import com.junkfood.seal.util.makeToast
 import kotlinx.coroutines.CoroutineScope
@@ -412,7 +412,7 @@ fun DownloadPageImplV2(
                             .maxByOrNull { File(completedPath(it) ?: "").lastModified() }
                     (active ?: newestDone ?: entries.lastOrNull())?.value
                 }
-                val context = LocalContext.current
+                val playVideo = LocalVideoPlayerLauncher.current
 
                 Column(
                     modifier =
@@ -432,9 +432,7 @@ fun DownloadPageImplV2(
                                 val path =
                                     (latestState.downloadState as? Task.DownloadState.Completed)?.filePath
                                 if (path != null) {
-                                    FileUtil.openFile(path = path) {
-                                        context.makeToast(R.string.file_unavailable)
-                                    }
+                                    playVideo(path)
                                 } else {
                                     onNavigateTo(Route.DOWNLOADS)
                                 }
@@ -735,44 +733,14 @@ private fun HomeOverflow(
             )
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.user_guide)) },
-                leadingIcon = { Icon(Icons.Outlined.HelpOutline, null) },
-                onClick = {
-                    expanded = false
-                    showHowTo = true
-                },
-            )
+            // Reference app order for the five entries it has; the three we keep on top of it
+            // (guide / troubleshooting / custom command) follow, nothing is dropped.
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.settings_before_download)) },
                 leadingIcon = { Icon(Icons.Outlined.Tune, null) },
                 onClick = {
                     expanded = false
                     downloadCallback()
-                },
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.settings)) },
-                leadingIcon = { Icon(Icons.Outlined.Settings, null) },
-                onClick = {
-                    expanded = false
-                    onNavigateTo(Route.SETTINGS_PAGE)
-                },
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.trouble_shooting)) },
-                leadingIcon = { Icon(Icons.Outlined.Build, null) },
-                onClick = {
-                    expanded = false
-                    onNavigateTo(Route.TROUBLESHOOTING)
-                },
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.custom_command)) },
-                leadingIcon = { Icon(Icons.Outlined.Terminal, null) },
-                onClick = {
-                    expanded = false
-                    onNavigateTo(Route.TASK_LIST)
                 },
             )
             DropdownMenuItem(
@@ -790,6 +758,22 @@ private fun HomeOverflow(
                             context.getString(R.string.share_app),
                         )
                     )
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.exit)) },
+                leadingIcon = { Icon(Icons.Outlined.Close, null) },
+                onClick = {
+                    expanded = false
+                    (context as? Activity)?.finish()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.settings)) },
+                leadingIcon = { Icon(Icons.Outlined.Settings, null) },
+                onClick = {
+                    expanded = false
+                    onNavigateTo(Route.SETTINGS_PAGE)
                 },
             )
             DropdownMenuItem(
@@ -815,11 +799,27 @@ private fun HomeOverflow(
                 },
             )
             DropdownMenuItem(
-                text = { Text(stringResource(R.string.exit)) },
-                leadingIcon = { Icon(Icons.Outlined.Close, null) },
+                text = { Text(stringResource(R.string.user_guide)) },
+                leadingIcon = { Icon(Icons.Outlined.HelpOutline, null) },
                 onClick = {
                     expanded = false
-                    (context as? Activity)?.finish()
+                    showHowTo = true
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.trouble_shooting)) },
+                leadingIcon = { Icon(Icons.Outlined.Build, null) },
+                onClick = {
+                    expanded = false
+                    onNavigateTo(Route.TROUBLESHOOTING)
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.custom_command)) },
+                leadingIcon = { Icon(Icons.Outlined.Terminal, null) },
+                onClick = {
+                    expanded = false
+                    onNavigateTo(Route.TASK_LIST)
                 },
             )
         }

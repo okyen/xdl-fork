@@ -12,10 +12,14 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import com.junkfood.seal.App
+import com.junkfood.seal.R
 import com.junkfood.seal.ui.theme.DEFAULT_SEED_COLOR
 import com.junkfood.seal.ui.theme.FixedColorRoles
 import com.junkfood.seal.util.DarkThemePreference
+import com.junkfood.seal.util.FileUtil
 import com.junkfood.seal.util.PreferenceUtil
+import com.junkfood.seal.util.ToastUtil
 import com.junkfood.seal.util.paletteStyles
 import com.kyant.monet.LocalTonalPalettes
 import com.kyant.monet.PaletteStyle
@@ -32,6 +36,20 @@ val LocalFixedColorRoles = staticCompositionLocalOf {
         darkColors = darkColorScheme(),
     )
 }
+
+/**
+ * Plays a downloaded file in the built-in player. The default falls back to the external
+ * `ACTION_VIEW` picker, so a screen rendered outside the app NavHost keeps working instead of
+ * silently doing nothing.
+ */
+val LocalVideoPlayerLauncher =
+    staticCompositionLocalOf<(String) -> Unit> {
+        { path ->
+            FileUtil.openFile(path = path) {
+                ToastUtil.makeToastSuspend(App.context.getString(R.string.file_unavailable))
+            }
+        }
+    }
 
 @Composable
 fun SettingsProvider(windowWidthSizeClass: WindowWidthSizeClass, content: @Composable () -> Unit) {

@@ -11,6 +11,8 @@ constraintLayout = "1.1.0"
 
 androidxLifecycle = "2.8.7"
 androidxNavigation = "2.8.9"
+# 1.10+ needs compileSdk 36; this project is on AGP 8.7.2 / compileSdk 35
+media3 = "1.9.0"
 
 androidxEspresso = "3.5.0"
 androidxTestExt = "1.1.4"
@@ -78,6 +80,10 @@ androidx-compose-ui-tooling-preview = { group = "androidx.compose.ui", name = "u
 androidx-constraintlayout-compose = { group = "androidx.constraintlayout", name = "constraintlayout-compose", version.ref = "constraintLayout" }
 
 androidx-navigation-compose = { group = "androidx.navigation", name = "navigation-compose", version.ref = "androidxNavigation" }
+
+androidx-media3-common = { group = "androidx.media3", name = "media3-common", version.ref = "media3" }
+androidx-media3-exoplayer = { group = "androidx.media3", name = "media3-exoplayer", version.ref = "media3" }
+androidx-media3-ui = { group = "androidx.media3", name = "media3-ui", version.ref = "media3" }
 
 androidx-test-ext = { group = "androidx.test.ext", name = "junit-ktx", version.ref = "androidxTestExt" }
 

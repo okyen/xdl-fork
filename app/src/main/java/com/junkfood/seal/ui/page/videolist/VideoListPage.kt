@@ -95,6 +95,7 @@ import com.junkfood.seal.database.objects.DownloadedVideoInfo
 import com.junkfood.seal.download.DownloaderV2
 import com.junkfood.seal.download.Task
 import com.junkfood.seal.ui.common.HapticFeedback.slightHapticFeedback
+import com.junkfood.seal.ui.common.LocalVideoPlayerLauncher
 import com.junkfood.seal.ui.common.LocalWindowWidthState
 import com.junkfood.seal.ui.component.BackButton
 import com.junkfood.seal.ui.component.CheckBoxItem
@@ -168,6 +169,7 @@ fun VideoListPage(viewModel: VideoListViewModel = koinViewModel()) {
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
     val uriHandler = LocalUriHandler.current
+    val playVideo = LocalVideoPlayerLauncher.current
 
     val fileSizeMap by
         viewModel.fileSizeMapFlow.collectAsStateWithLifecycle(initialValue = emptyMap())
@@ -549,11 +551,7 @@ fun VideoListPage(viewModel: VideoListViewModel = koinViewModel()) {
                                     videoFileSize = fileSizeMap.getOrElse(id) { 0L },
                                     duration = durationMap[id],
                                     onClick = {
-                                        FileUtil.openFile(path = videoPath) {
-                                            ToastUtil.makeToastSuspend(
-                                                App.context.getString(R.string.file_unavailable)
-                                            )
-                                        }
+                                        playVideo(videoPath)
                                     },
                                     onCopyLink = {
                                         clipboardManager.setText(AnnotatedString(videoUrl))
@@ -612,11 +610,7 @@ fun VideoListPage(viewModel: VideoListViewModel = koinViewModel()) {
                                         else selectedItemIds.add(id)
                                     },
                                     onClick = {
-                                        FileUtil.openFile(path = videoPath) {
-                                            ToastUtil.makeToastSuspend(
-                                                App.context.getString(R.string.file_unavailable)
-                                            )
-                                        }
+                                        playVideo(videoPath)
                                     },
                                     onLongClick = {
                                         isSelectEnabled = true
@@ -651,11 +645,7 @@ fun VideoListPage(viewModel: VideoListViewModel = koinViewModel()) {
             onDelete = { showRemoveDialog = true },
             onOpenFile = {
                 scope.launch { sheetState.hide() }.invokeOnCompletion { showBottomSheet = false }
-                FileUtil.openFile(path = currentVideoInfo.videoPath) {
-                    ToastUtil.makeToastSuspend(
-                        App.context.getString(R.string.file_unavailable)
-                    )
-                }
+                playVideo(currentVideoInfo.videoPath)
             },
         )
     }
