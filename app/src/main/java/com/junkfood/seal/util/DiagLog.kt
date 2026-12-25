@@ -91,8 +91,9 @@ object DiagLog {
         val ctx = App.context
         val engine = File(ctx.noBackupFilesDir, "youtubedl-android/yt-dlp/yt-dlp")
         val cookiesFile = ctx.getCookiesFile()
-        val version = runCatching { YoutubeDL.getInstance().version(ctx) }.getOrNull()
-            ?: probeEngineVersion()
+        val liveVersion = probeEngineVersion()
+        val cachedVersion = runCatching { YoutubeDL.getInstance().version(ctx) }.getOrNull()
+        val version = liveVersion ?: cachedVersion
         val dlDir = VIDEO_DIRECTORY.getString("")
         return buildString {
             appendLine("== build")
@@ -103,6 +104,11 @@ object DiagLog {
             appendLine("  device    : ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}")
             appendLine("== engine")
             appendLine("  version   : ${version ?: "unknown"}")
+            if (liveVersion != null && cachedVersion != null && cachedVersion != liveVersion) {
+                appendLine(
+                    "  cached    : $cachedVersion <- MISMATCH, live binary reports $liveVersion"
+                )
+            }
             appendLine("  file      : ${if (engine.isFile) engine.length() else "missing"} bytes, md5=${if (engine.isFile) md5Prefix(engine) else "-"}")
             appendLine("  abi       : ${abiProbe()}")
             appendLine("  autoUpdate: ${YT_DLP_AUTO_UPDATE.getBoolean()}")

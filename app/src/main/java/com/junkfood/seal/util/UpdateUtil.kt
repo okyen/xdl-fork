@@ -95,14 +95,26 @@ object UpdateUtil {
             val dir = File(context.noBackupFilesDir, YTDLP_DIR)
             val target = File(dir, "yt-dlp")
             val bundled = context.assets.open(BUNDLED_YTDLP_ASSET).use { it.readBytes() }
+            val bundledMd5 = md5(bundled.inputStream())
+            // Rewriting the binary on every start used to undo a successful in-app engine
+            // update: the downloaded build differed from the bundled one, so the next launch
+            // silently replaced it. The bundled copy is therefore only pushed when this APK
+            // ships a different binary than the one last applied.
+            if (target.isFile && YT_DLP_BUNDLED_MD5.getString() == bundledMd5) {
+                return@runCatching false
+            }
             if (
                 target.isFile && target.length() == bundled.size.toLong() &&
-                md5(target.inputStream()) == md5(bundled.inputStream())
+                md5(target.inputStream()) == bundledMd5
             ) {
+                PreferenceUtil.encodeString(YT_DLP_BUNDLED_MD5, bundledMd5)
                 return@runCatching false
             }
             dir.mkdirs()
             target.writeBytes(bundled)
+            PreferenceUtil.encodeString(YT_DLP_BUNDLED_MD5, bundledMd5)
+            // Whatever version was cached describes the binary that was just replaced.
+            PreferenceUtil.encodeString(YT_DLP_VERSION, "")
             target.isFile
         }.getOrDefault(false)
 
