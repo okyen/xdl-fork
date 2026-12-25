@@ -1,30 +1,51 @@
 package com.junkfood.seal.ui.page.player
 
+import android.app.Activity
 import android.content.Context
+import android.media.AudioManager
 import android.media.MediaCodecList
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
 import android.util.Log
+import android.view.View
+import android.view.Window
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.BrightnessHigh
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.FastForward
+import androidx.compose.material.icons.outlined.VolumeUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
@@ -40,11 +61,17 @@ import androidx.media3.ui.PlayerView
 import com.junkfood.seal.R
 import com.junkfood.seal.util.FileUtil
 import com.junkfood.seal.util.makeToast
+import com.junkfood.seal.util.toDurationText
 import java.io.File
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 private const val TAG = "PlayerPage"
+
+/** Window default is -1 and cannot be read back as a fraction, so the first drag starts here. */
+private const val DEFAULT_BRIGHTNESS = 0.5f
 
 /** Built-in playback for a finished download, with the external player as the fallback. */
 @OptIn(UnstableApi::class)
@@ -151,13 +178,198 @@ private fun VideoSurface(uri: Uri, onFailed: () -> Unit) {
         if (playFailed) onFailed()
     }
 
-    AndroidView(
-        modifier = Modifier.fillMaxSize(),
-        factory = { ctx -> PlayerView(ctx).apply { useController = true } },
-        update = { it.player = player },
-        onRelease = { it.player = null },
-    )
+    var playerViewRef by remember { mutableStateOf<PlayerView?>(null) }
+    var hud by remember { mutableStateOf<Hud?>(null) }
+    val window = (context as? Activity)?.window
+    val audioManager = remember(context) { context.getSystemService(AudioManager::class.java) }
+    // PlayerView reports the system default as -1, which cannot be read back as a fraction, so
+    // the first drag starts from a mid value instead of jumping to wherever the system sits.
+    val brightness = remember { mutableFloatStateOf(systemBrightness(window)) }
+    val gestureBase = remember { GestureBase() }
+
+    // Hand the window brightness back to the system when the player leaves.
+    DisposableEffect(window) { onDispose { applyBrightness(window, -1f) } }
+
+    // The overlay and the PlayerView fill the same box, so the time bar's window position can be
+    // compared against gesture coordinates without any further conversion.
+    val overTimeBar =
+        remember {
+            { p: Offset ->
+                val pv = playerViewRef
+                val bar = pv?.findViewById<View>(androidx.media3.ui.R.id.exo_progress)
+                if (pv == null || bar == null || !bar.isShown) false
+                else {
+                    val pvLoc = IntArray(2).also { pv.getLocationInWindow(it) }
+                    val barLoc = IntArray(2).also { bar.getLocationInWindow(it) }
+                    val left = barLoc[0] - pvLoc[0] - 24
+                    val top = barLoc[1] - pvLoc[1] - 40
+                    p.x >= left && p.x <= left + bar.width + 48 && p.y >= top &&
+                        p.y <= top + bar.height + 80
+                }
+            }
+        }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { ctx -> PlayerView(ctx).apply { useController = true }.also { playerViewRef = it } },
+            update = { it.player = player },
+            onRelease = {
+                it.player = null
+                playerViewRef = null
+            },
+        )
+
+        // The bottom strip is left free so PlayerView's own time bar still gets its drags:
+        // DefaultTimeBar consumes ACTION_DOWN inside its bounds.
+        Box(
+            modifier =
+                Modifier.fillMaxWidth()
+                    .fillMaxHeight()
+                    .padding(bottom = 88.dp)
+                    .videoGestures(
+                        skip = overTimeBar,
+                        onStart = {
+                            gestureBase.brightness = brightness.floatValue
+                            gestureBase.volume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+                        },
+                        onDrag = { kind, verticalOffset, horizontalDelta, width ->
+                            when (kind) {
+                                DragKind.BRIGHTNESS -> {
+                                    val next = (gestureBase.brightness + verticalOffset).coerceIn(0.02f, 1f)
+                                    brightness.floatValue = next
+                                    applyBrightness(window, next)
+                                    hud = Hud(Icons.Outlined.BrightnessHigh, "${(next * 100).roundToInt()}%")
+                                }
+                                DragKind.VOLUME -> {
+                                    val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                                    val target =
+                                        (gestureBase.volume + (verticalOffset * max).roundToInt())
+                                            .coerceIn(0, max)
+                                    if (target != audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)) {
+                                        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
+                                    }
+                                    hud =
+                                        Hud(
+                                            Icons.Outlined.VolumeUp,
+                                            "${(target.toFloat() / max * 100).roundToInt()}%",
+                                        )
+                                }
+                                DragKind.SEEK -> {
+                                    val seconds = horizontalDelta / width * SEEK_FULL_WIDTH_SECONDS
+                                    hud =
+                                        Hud(
+                                            Icons.Outlined.FastForward,
+                                            "${if (seconds >= 0) "+" else "-"}${
+                                                abs(seconds).toInt().toDurationText()
+                                            }",
+                                        )
+                                }
+                            }
+                        },
+                        onSeekEnd = { dx, width ->
+                            val delta = dx / width * SEEK_FULL_WIDTH_SECONDS
+                            val duration = player.duration.takeIf { it > 0L } ?: Long.MAX_VALUE
+                            player.seekTo((player.currentPosition + (delta * 1000).toLong()).coerceIn(0L, duration))
+                            hud = null
+                        },
+                        onIdle = { hud = null },
+                    ),
+            contentAlignment = Alignment.Center,
+        ) {
+            hud?.let {
+                Surface(
+                    color = Color.Black.copy(alpha = 0.65f),
+                    shape = RoundedCornerShape(10.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(it.icon, contentDescription = null, tint = Color.White)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(it.text, color = Color.White, style = MaterialTheme.typography.titleMedium)
+                    }
+                }
+            }
+        }
+    }
 }
+
+private const val SEEK_FULL_WIDTH_SECONDS = 60f
+
+private enum class DragKind {
+    BRIGHTNESS,
+    VOLUME,
+    SEEK,
+}
+
+private class Hud(val icon: androidx.compose.ui.graphics.vector.ImageVector, val text: String)
+
+/** Values captured when a drag begins, so each move event is measured from the same baseline. */
+private class GestureBase(var brightness: Float = DEFAULT_BRIGHTNESS, var volume: Int = 0)
+
+private fun systemBrightness(window: Window?): Float =
+    window?.attributes?.screenBrightness?.takeIf { it >= 0f } ?: DEFAULT_BRIGHTNESS
+
+private fun applyBrightness(window: Window?, value: Float) {
+    val params = window?.attributes ?: return
+    params.screenBrightness = value
+    window.attributes = params
+}
+
+/**
+ * Brightness on the left half, volume on the right, seek across the middle. Only drags are
+ * consumed: a gesture that never crosses the touch slop leaves the events untouched so
+ * PlayerView's own tap-to-toggle-controller keeps working.
+ */
+private fun Modifier.videoGestures(
+    skip: (Offset) -> Boolean,
+    onStart: (DragKind) -> Unit,
+    onDrag: (kind: DragKind, verticalOffset: Float, horizontalDeltaPx: Float, width: Int) -> Unit,
+    onSeekEnd: (dx: Float, width: Int) -> Unit,
+    onIdle: () -> Unit,
+): Modifier =
+    pointerInput(Unit) {
+        val slop = viewConfiguration.touchSlop
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            // While the controller is up its time bar owns this strip; taking the drag would
+            // turn a scrub into a relative seek.
+            if (skip(down.position)) return@awaitEachGesture
+            var kind: DragKind? = null
+            var totalX = 0f
+            var totalY = 0f
+            var last = down.position
+            while (true) {
+                val event = awaitPointerEvent()
+                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                if (!change.pressed) break
+                val position = change.position
+                totalX += position.x - last.x
+                totalY += position.y - last.y
+                last = position
+                if (kind == null && (abs(totalX) > slop || abs(totalY) > slop)) {
+                    kind =
+                        if (abs(totalX) > abs(totalY)) DragKind.SEEK
+                        else if (down.position.x < size.width / 2f) DragKind.BRIGHTNESS else DragKind.VOLUME
+                    onStart(kind!!)
+                }
+                val active = kind
+                if (active != null) {
+                    change.consume()
+                    // Vertical is reported as an offset from where the drag started, so repeated
+                    // move events cannot compound on top of a value they already changed.
+                    onDrag(active, -totalY / size.height, totalX, size.width)
+                }
+            }
+            when (kind) {
+                DragKind.SEEK -> onSeekEnd(totalX, size.width)
+                else -> onIdle()
+            }
+        }
+    }
+
 
 private fun openExternally(context: Context, path: String) =
     FileUtil.openFile(path = path) {
