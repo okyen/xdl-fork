@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -28,6 +29,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.outlined.Close
@@ -35,6 +37,7 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.Subtitles
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -47,6 +50,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RangeSliderState
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -108,6 +112,7 @@ import com.junkfood.seal.util.SubtitleFormat
 import com.junkfood.seal.util.VIDEO_CLIP
 import com.junkfood.seal.util.VideoClip
 import com.junkfood.seal.util.VideoInfo
+import com.junkfood.seal.util.toFileSizeText
 import com.junkfood.seal.util.toHttpsUrl
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -412,6 +417,20 @@ private fun FormatPageImpl(
     val quickDownload = QUICK_FORMAT_DOWNLOAD.getBoolean()
     val bestAudioFormat = audioOnlyFormats.firstOrNull()
 
+    // The reference app lists mergeable video+audio streams as short resolution rows that start
+    // the download on tap, instead of format cards plus a download button. Only that case goes
+    // compact: audio-only picks, clipping, chapter splitting and subtitle selection all need the
+    // full grid, and "高级" reveals it again so no capability is lost.
+    var showAdvanced by remember { mutableStateOf(false) }
+    val compactTiers =
+        !showAdvanced &&
+            !audioOnly &&
+            !isClippingVideo &&
+            !isSplittingVideo &&
+            selectedSubtitles.isEmpty() &&
+            selectedAutoCaptions.isEmpty() &&
+            videoAudioFormats.size >= 2
+
     fun downloadNow(formats: List<Format>) {
         if (formats.isEmpty()) return
         onDownloadPressed(
@@ -447,7 +466,8 @@ private fun FormatPageImpl(
             )
         },
         floatingActionButton = {
-            val isFormatSelected = isSuggestedFormatSelected || formatList.isNotEmpty()
+            val isFormatSelected =
+                !compactTiers && (isSuggestedFormatSelected || formatList.isNotEmpty())
             if (isFormatSelected) {
                 ExtendedFloatingActionButton(
                     onClick = {
@@ -505,6 +525,74 @@ private fun FormatPageImpl(
                         onRename = { showRenameDialog = true },
                         onOpenThumbnail = { uriHandler.openUri(thumbnail.toHttpsUrl()) },
                     )
+                }
+            }
+
+            if (compactTiers) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Column(modifier = Modifier.padding(horizontal = 8.dp)) {
+                        videoAudioFormats
+                            .sortedByDescending { it.height ?: it.width ?: 0.0 }
+                            .forEach { formatInfo ->
+                                val label =
+                                    (formatInfo.width?.roundToInt() ?: formatInfo.height?.roundToInt())
+                                        ?.let { "${it}P" }
+                                        ?: formatInfo.format.orEmpty()
+                                val bytes =
+                                    formatInfo.fileSize
+                                        ?: formatInfo.fileSizeApprox
+                                        ?: (duration * (formatInfo.tbr ?: 0.0) * 125)
+                                val isHD = (formatInfo.height ?: 0.0) >= 1080
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier =
+                                        Modifier.fillMaxWidth()
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .clickable { downloadNow(listOf(formatInfo)) }
+                                            .padding(horizontal = 12.dp, vertical = 16.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.FileDownload,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                    )
+                                    Spacer(modifier = Modifier.width(20.dp))
+                                    Text(text = label, style = MaterialTheme.typography.titleMedium)
+                                    if (isHD) {
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Surface(
+                                            color = MaterialTheme.colorScheme.errorContainer,
+                                            shape = RoundedCornerShape(4.dp),
+                                        ) {
+                                            Text(
+                                                text = "HD",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                                modifier =
+                                                    Modifier.padding(
+                                                        horizontal = 6.dp,
+                                                        vertical = 2.dp,
+                                                    ),
+                                            )
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.weight(1f))
+                                    if (bytes > 0) {
+                                        Text(
+                                            text = bytes.toFileSizeText(),
+                                            style = MaterialTheme.typography.titleMedium,
+                                        )
+                                    }
+                                }
+                            }
+                        TextButtonWithIcon(
+                            modifier = Modifier.fillMaxWidth(),
+                            icon = Icons.Outlined.Tune,
+                            text = stringResource(R.string.advanced_settings),
+                        ) {
+                            showAdvanced = true
+                        }
+                    }
                 }
             }
 
@@ -615,7 +703,7 @@ private fun FormatPageImpl(
                 }
             }
 
-            if (isSuggestedFormatAvailable) {
+            if (!compactTiers && isSuggestedFormatAvailable) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -649,7 +737,7 @@ private fun FormatPageImpl(
                 }
             }
 
-            if (videoAudioFormats.isNotEmpty()) {
+            if (!compactTiers && videoAudioFormats.isNotEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -689,7 +777,7 @@ private fun FormatPageImpl(
                     }
                 }
             }
-            if (!audioOnly) {
+            if (!compactTiers && !audioOnly) {
                 if (videoOnlyFormats.isNotEmpty())
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Row(
@@ -736,7 +824,7 @@ private fun FormatPageImpl(
                     }
                 }
             }
-            if (audioOnlyFormats.isNotEmpty())
+            if (!compactTiers && audioOnlyFormats.isNotEmpty())
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -758,33 +846,36 @@ private fun FormatPageImpl(
                     }
                 }
 
-            itemsIndexed(
-                audioOnlyFormats.subList(
-                    fromIndex = 0,
-                    toIndex = min(audioOnlyItemLimit, audioOnlyFormats.size),
-                )
-            ) { index, formatInfo ->
-                FormatItem(
-                    formatInfo = formatInfo,
-                    duration = duration,
-                    selected = selectedAudioOnlyFormats.contains(index),
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    outlineColor = MaterialTheme.colorScheme.secondary,
-                    onLongClick = { formatInfo.url.share() },
-                ) {
-                    if (selectedAudioOnlyFormats.contains(index)) {
-                        selectedAudioOnlyFormats.remove(index)
-                    } else {
-                        if (!mergeAudioStream) {
-                            selectedAudioOnlyFormats.clear()
+            if (!compactTiers) {
+                itemsIndexed(
+                    audioOnlyFormats.subList(
+                        fromIndex = 0,
+                        toIndex = min(audioOnlyItemLimit, audioOnlyFormats.size),
+                    )
+                ) { index, formatInfo ->
+                    FormatItem(
+                        formatInfo = formatInfo,
+                        duration = duration,
+                        selected = selectedAudioOnlyFormats.contains(index),
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        outlineColor = MaterialTheme.colorScheme.secondary,
+                        onLongClick = { formatInfo.url.share() },
+                    ) {
+                        if (selectedAudioOnlyFormats.contains(index)) {
+                            selectedAudioOnlyFormats.remove(index)
+                        } else {
+                            if (!mergeAudioStream) {
+                                selectedAudioOnlyFormats.clear()
+                            }
+                            isSuggestedFormatSelected = false
+                            selectedAudioOnlyFormats.add(index)
+                            if (quickDownload) downloadNow(listOf(formatInfo))
                         }
-                        isSuggestedFormatSelected = false
-                        selectedAudioOnlyFormats.add(index)
-                        if (quickDownload) downloadNow(listOf(formatInfo))
                     }
                 }
             }
-            if (!audioOnly && audioOnlyFormats.isNotEmpty() && videoOnlyFormats.isNotEmpty())
+            if (!compactTiers && !audioOnly && audioOnlyFormats.isNotEmpty() &&
+                videoOnlyFormats.isNotEmpty())
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     PreferenceInfo(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),

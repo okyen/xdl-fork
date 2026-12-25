@@ -469,7 +469,7 @@ fun FormatPage(
     val scope = rememberCoroutineScope()
     BackHandler { scope.launch { sheetState.hide() }.invokeOnCompletion { onDismissRequest() } }
 
-    SealModalBottomSheetM2Variant(sheetState = sheetState, sheetGesturesEnabled = false) {
+    SealModalBottomSheetM2Variant(sheetState = sheetState, sheetGesturesEnabled = true) {
         FormatPage(
             modifier = modifier,
             videoInfo = state.info,
