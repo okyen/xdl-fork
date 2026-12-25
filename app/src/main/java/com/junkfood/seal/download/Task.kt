@@ -1,6 +1,7 @@
 package com.junkfood.seal.download
 
 import com.junkfood.seal.database.objects.CommandTemplate
+import com.junkfood.seal.database.objects.DownloadedVideoInfo
 import com.junkfood.seal.download.Task.TypeInfo
 import com.junkfood.seal.download.Task.ViewState
 import com.junkfood.seal.util.DownloadUtil
@@ -134,6 +135,9 @@ data class Task(
         val url: String = "https://www.example.com",
         val title: String = "",
         val uploader: String = "",
+        // Full post text. For X/Twitter `title` is truncated by the extractor, so the sheet header
+        // needs this to match what the post actually says.
+        val description: String? = null,
         val extractorKey: String = "",
         val duration: Int = 0,
         val fileSizeApprox: Double = .0,
@@ -155,6 +159,7 @@ data class Task(
                     url = info.originalUrl.toString(),
                     title = info.title,
                     uploader = info.uploader ?: info.channel ?: info.uploaderId?.toString() ?: "",
+                    description = info.description,
                     extractorKey = info.extractorKey,
                     duration = info.duration?.roundToInt() ?: 0,
                     thumbnailUrl = info.thumbnail.toHttpsUrl(),
@@ -164,6 +169,13 @@ data class Task(
                 )
             }
         }
+
+        /** Same rule as the history row: only X puts the post text in `description`. */
+        val displayTitle: String
+            get() =
+                if (extractorKey == DownloadedVideoInfo.TWITTER_EXTRACTOR &&
+                        !description.isNullOrBlank()) description!!
+                else title
     }
 
     companion object {

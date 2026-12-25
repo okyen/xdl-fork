@@ -31,4 +31,18 @@ data class DownloadedVideoInfo(
             extractor = "Unknown",
             videoDescription = "",
         )
+
+    /**
+     * What a reader recognises the post by. For X the title is the tweet text truncated by the
+     * extractor, so the full text wins; elsewhere `description` is a long blurb and the title is
+     * the thing to show.
+     */
+    val displayTitle: String
+        get() =
+            if (extractor == TWITTER_EXTRACTOR && videoDescription.isNotBlank()) videoDescription
+            else videoTitle
+
+    companion object {
+        const val TWITTER_EXTRACTOR = "Twitter"
+    }
 }

@@ -544,7 +544,7 @@ fun VideoListPage(viewModel: VideoListViewModel = koinViewModel()) {
                         ) {
                             if (isCardView) {
                                 MediaHistoryCard(
-                                    title = videoTitle,
+                                    title = displayTitle,
                                     author = videoAuthor,
                                     thumbnailUrl = thumbnailUrl,
                                     videoPath = videoPath,
@@ -598,7 +598,7 @@ fun VideoListPage(viewModel: VideoListViewModel = koinViewModel()) {
                             } else
                                 MediaCompactRow(
                                     modifier = Modifier,
-                                    title = videoTitle,
+                                    title = displayTitle,
                                     author = videoAuthor,
                                     thumbnailUrl = thumbnailUrl,
                                     videoPath = videoPath,

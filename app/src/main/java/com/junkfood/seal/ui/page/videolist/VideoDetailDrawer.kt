@@ -98,7 +98,7 @@ fun VideoDetailDrawer(
     with(info) {
         VideoDetailDrawerImpl(
             sheetState = sheetState,
-            title = videoTitle,
+            title = displayTitle,
             author = videoAuthor,
             url = videoUrl,
             isFileAvailable = isFileAvailable,

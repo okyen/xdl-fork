@@ -45,6 +45,8 @@ class VideoListViewModel : ViewModel() {
                     state.searchText.let { text ->
                         with(it) {
                             videoTitle.contains(text, ignoreCase = true) ||
+                                // Rows show the post text for X, so search has to match it too.
+                                videoDescription.contains(text, ignoreCase = true) ||
                                 videoAuthor.contains(text, ignoreCase = true) ||
                                 extractor.contains(text, ignoreCase = true) ||
                                 videoPath.contains(text, ignoreCase = true)

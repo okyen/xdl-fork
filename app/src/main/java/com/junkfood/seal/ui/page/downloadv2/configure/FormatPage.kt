@@ -112,6 +112,7 @@ import com.junkfood.seal.util.SubtitleFormat
 import com.junkfood.seal.util.VIDEO_CLIP
 import com.junkfood.seal.util.VideoClip
 import com.junkfood.seal.util.VideoInfo
+import com.junkfood.seal.util.displayTitle
 import com.junkfood.seal.util.toFileSizeText
 import com.junkfood.seal.util.toHttpsUrl
 import kotlin.math.min
@@ -512,7 +513,7 @@ private fun FormatPageImpl(
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     FormatVideoPreview(
                         modifier = Modifier.padding(horizontal = 8.dp),
-                        title = videoTitle.ifEmpty { title },
+                        title = videoTitle.ifEmpty { displayTitle },
                         author = uploader ?: channel ?: uploaderId?.toString() ?: "",
                         thumbnailUrl = thumbnail.toHttpsUrl(),
                         duration = duration.roundToInt(),

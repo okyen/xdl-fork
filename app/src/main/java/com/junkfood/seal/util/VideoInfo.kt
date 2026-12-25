@@ -1,5 +1,6 @@
 package com.junkfood.seal.util
 
+import com.junkfood.seal.database.objects.DownloadedVideoInfo
 import kotlin.math.roundToInt
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -202,3 +203,13 @@ data class SubtitleFormat(
     val name: String? = null,
     val protocol: String? = null,
 )
+
+/**
+ * Only X posts keep the recognizable text in `description` while `title` is truncated; elsewhere
+ * `description` is a long blurb and the title is what a reader looks for.
+ */
+val VideoInfo.displayTitle: String
+    get() =
+        if (extractorKey == DownloadedVideoInfo.TWITTER_EXTRACTOR && !description.isNullOrBlank())
+            description!!
+        else title

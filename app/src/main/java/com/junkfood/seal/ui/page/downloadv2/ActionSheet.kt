@@ -49,6 +49,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.junkfood.seal.R
@@ -223,7 +224,13 @@ fun Title(imageModel: Any?, title: String, author: String, downloadState: Downlo
 
         Column(modifier = Modifier.height(IntrinsicSize.Min)) {
             Column(Modifier) {
-                Text(text = title, style = MaterialTheme.typography.titleSmall)
+                // No maxLines here would let a long post push the whole format list off screen.
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 6,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = author,
@@ -252,7 +259,7 @@ fun SheetContent(
         item {
             Title(
                 imageModel = viewState.thumbnailUrl,
-                title = viewState.title,
+                title = viewState.displayTitle,
                 author = viewState.uploader,
                 downloadState = downloadState,
             )
