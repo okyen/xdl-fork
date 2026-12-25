@@ -50,7 +50,7 @@ object UpdateUtil {
     private val client: OkHttpClient
         get() = OkHttpClient.Builder().proxy(proxyConfig()).build()
 
-    private fun proxyConfig(): java.net.Proxy? {
+    internal fun proxyConfig(): java.net.Proxy? {
         if (!PROXY.getBoolean()) return null
         return runCatching {
             val u = java.net.URI(PROXY_URL.getString(""))

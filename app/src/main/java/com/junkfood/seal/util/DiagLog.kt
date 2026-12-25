@@ -207,6 +207,24 @@ object DiagLog {
                     { "fail: ${it.detail()}" },
                 ) ?: "fail: ${res.exceptionOrNull()?.detail()}",
             )
+
+            // yt-dlp reports "No video could be found" for an image-only post even though the same
+            // GraphQL response carries the photos, so this proves the picture path separately.
+            val tweetId = TwitterImageFetcher.tweetIdFromUrl(url)
+            if (tweetId != null) {
+                val photos = TwitterImageFetcher.fetchPhotos(tweetId)
+                out += Stage(
+                    "x photos via graphql",
+                    photos.isSuccess && photos.getOrThrow().isNotEmpty(),
+                    photos.fold(
+                        {
+                            "ok: ${it.size} photo(s), first ${it.firstOrNull()?.width}x" +
+                                "${it.firstOrNull()?.height} ${it.firstOrNull()?.url?.take(46)}"
+                        },
+                        { "fail: ${it.javaClass.simpleName}: ${it.message?.take(90)}" },
+                    ),
+                )
+            }
         }
         out
     }
