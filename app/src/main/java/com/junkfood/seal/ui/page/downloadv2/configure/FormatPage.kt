@@ -49,6 +49,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RangeSliderState
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -77,11 +78,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.junkfood.seal.R
 import com.junkfood.seal.download.DownloaderV2
 import com.junkfood.seal.download.TaskFactory
+import com.junkfood.seal.ui.common.AsyncImageImpl
 import com.junkfood.seal.ui.component.ClearButton
 import com.junkfood.seal.ui.component.ConfirmButton
 import com.junkfood.seal.ui.component.DismissButton
@@ -113,6 +116,7 @@ import com.junkfood.seal.util.VIDEO_CLIP
 import com.junkfood.seal.util.VideoClip
 import com.junkfood.seal.util.VideoInfo
 import com.junkfood.seal.util.displayTitle
+import com.junkfood.seal.util.hasDownloadableMedia
 import com.junkfood.seal.util.toFileSizeText
 import com.junkfood.seal.util.toHttpsUrl
 import kotlin.math.min
@@ -129,6 +133,7 @@ private data class FormatConfig(
     val newTitle: String,
     val selectedSubtitles: List<String>,
     val selectedAutoCaptions: List<String>,
+    val photoIndices: List<Int> = emptyList(),
 )
 
 @Composable
@@ -138,7 +143,7 @@ fun FormatPage(
     downloader: DownloaderV2 = koinInject(),
     onNavigateBack: () -> Unit = {},
 ) {
-    if (videoInfo.formats.isNullOrEmpty()) return
+    if (!videoInfo.hasDownloadableMedia) return
     val audioOnly = EXTRACT_AUDIO.getBoolean()
     val mergeAudioStream = MERGE_MULTI_AUDIO_STREAM.getBoolean()
     val subtitleLanguageRegex = SUBTITLE_LANGUAGE.getString()
@@ -171,17 +176,28 @@ fun FormatPage(
                     .run { this - this.filterWithRegex(subtitleLanguageRegex) }
                     .toSet()
 
-            downloader.enqueue(
-                TaskFactory.createWithConfigurations(
-                    videoInfo = videoInfo,
-                    formatList = formatList,
-                    videoClips = videoClips,
-                    splitByChapter = splitByChapter,
-                    newTitle = newTitle,
-                    selectedSubtitles = selectedSubtitles,
-                    selectedAutoCaptions = selectedAutoCaptions,
+            if (formatList.isNotEmpty()) {
+                downloader.enqueue(
+                    TaskFactory.createWithConfigurations(
+                        videoInfo = videoInfo,
+                        formatList = formatList,
+                        videoClips = videoClips,
+                        splitByChapter = splitByChapter,
+                        newTitle = newTitle,
+                        selectedSubtitles = selectedSubtitles,
+                        selectedAutoCaptions = selectedAutoCaptions,
+                    )
                 )
-            )
+            }
+            if (photoIndices.isNotEmpty()) {
+                TaskFactory.createWithPhotos(
+                        videoInfo = videoInfo,
+                        tweetId = videoInfo.id,
+                        photos = videoInfo.xPhotos,
+                        selected = photoIndices,
+                    )
+                    .forEach { downloader.enqueue(it) }
+            }
 
             if (diffSubtitleLanguages.isNotEmpty()) {
                 showUpdateSubtitleDialog = true
@@ -307,18 +323,21 @@ private fun FormatPageImpl(
     // and cover half the list.
     LaunchedEffect(Unit) { keyboardController?.hide() }
 
-    if (videoInfo.formats.isNullOrEmpty()) return
+    // The old guard was `formats.isNullOrEmpty()`, which also smart-cast the list; an image-only
+    // post has no formats but does have pictures, so the nullability is resolved once here instead.
+    val formats = videoInfo.formats.orEmpty()
+    if (formats.isEmpty() && videoInfo.xPhotos.isEmpty()) return
     val videoOnlyFormats =
-        videoInfo.formats.filter { it.vcodec != "none" && it.acodec == "none" }.bestFirst()
+        formats.filter { it.vcodec != "none" && it.acodec == "none" }.bestFirst()
     val audioOnlyFormats =
-        videoInfo.formats
+        formats
             .filter { it.acodec != "none" && it.vcodec == "none" }
             .sortedWith(
                 compareByDescending<Format> { it.abr ?: it.tbr ?: 0.0 }
                     .thenByDescending { it.fileSize ?: it.fileSizeApprox ?: 0.0 },
             )
     val videoAudioFormats =
-        videoInfo.formats.filter { it.acodec != "none" && it.vcodec != "none" }.bestFirst()
+        formats.filter { it.acodec != "none" && it.vcodec != "none" }.bestFirst()
 
     // Recommended row = best video that already carries an audio track; fall back
     // to yt-dlp's own pick when the stream is split.
@@ -443,6 +462,22 @@ private fun FormatPageImpl(
                 newTitle = videoTitle,
                 selectedSubtitles = selectedSubtitles,
                 selectedAutoCaptions = selectedAutoCaptions,
+            )
+        )
+        onNavigateBack()
+    }
+
+    fun downloadPhotos(indices: List<Int>) {
+        if (indices.isEmpty()) return
+        onDownloadPressed(
+            FormatConfig(
+                formatList = emptyList(),
+                videoClips = emptyList(),
+                splitByChapter = false,
+                newTitle = videoTitle,
+                selectedSubtitles = emptyList(),
+                selectedAutoCaptions = emptyList(),
+                photoIndices = indices,
             )
         )
         onNavigateBack()
@@ -592,6 +627,65 @@ private fun FormatPageImpl(
                             text = stringResource(R.string.advanced_settings),
                         ) {
                             showAdvanced = true
+                        }
+                    }
+                }
+            }
+
+            if (videoInfo.xPhotos.isNotEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    val all = videoInfo.xPhotos.indices.toList()
+                    // Checked by default so one tap on the button gets the whole post, which is what
+                    // the reference app does; the row itself still downloads a single picture.
+                    var checked by remember(videoInfo.id) { mutableStateOf(all.toSet()) }
+                    Column(modifier = Modifier.padding(horizontal = 8.dp)) {
+                        Text(
+                            text = stringResource(R.string.pictures) + " · ${all.size}",
+                            style = MaterialTheme.typography.titleSmall,
+                            modifier = Modifier.padding(start = 12.dp, top = 12.dp, bottom = 4.dp),
+                        )
+                        videoInfo.xPhotos.forEachIndexed { index, photo ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier =
+                                    Modifier.fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable { downloadPhotos(listOf(index)) }
+                                        .padding(horizontal = 4.dp, vertical = 6.dp),
+                            ) {
+                                AsyncImageImpl(
+                                    model = photo.url,
+                                    contentDescription = null,
+                                    modifier =
+                                        Modifier.size(56.dp).clip(RoundedCornerShape(8.dp)),
+                                    contentScale = ContentScale.Crop,
+                                )
+                                Spacer(modifier = Modifier.width(16.dp))
+                                Text(
+                                    text = "${index + 1}",
+                                    style = MaterialTheme.typography.titleMedium,
+                                )
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Text(
+                                    text = "${photo.width}×${photo.height}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Spacer(modifier = Modifier.weight(1f))
+                                Checkbox(
+                                    checked = index in checked,
+                                    onCheckedChange = { on ->
+                                        checked = if (on) checked + index else checked - index
+                                    },
+                                )
+                            }
+                        }
+                        TextButtonWithIcon(
+                            modifier = Modifier.fillMaxWidth(),
+                            icon = Icons.Outlined.FileDownload,
+                            text = stringResource(R.string.download_pictures),
+                        ) {
+                            downloadPhotos(all.filter { it in checked })
                         }
                     }
                 }

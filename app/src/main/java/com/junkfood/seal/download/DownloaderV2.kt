@@ -284,30 +284,46 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
             execute()
             return
         }
+        val photo = type as? TypeInfo.Photo
+        val progressCallback: (Float, Long, String) -> Unit = { progressPercentage, _, text ->
+            val progress = progressPercentage / 100f
+            when (val preState = downloadState) {
+                is Running -> {
+                    downloadState = preState.copy(progress = progress, progressText = text)
+                    NotificationUtil.notifyProgress(
+                        notificationId = notificationId,
+                        progress = progressPercentage.toInt(),
+                        text = text,
+                        title = viewState.title,
+                        taskId = id,
+                    )
+                }
+                else -> {}
+            }
+        }
         scope
             .launch(Dispatchers.Default) {
-                DownloadUtil.downloadVideo(
-                        videoInfo = info,
-                        taskId = id,
-                        downloadPreferences = preferences,
-                        progressCallback = { progressPercentage, _, text ->
-                            val progress = progressPercentage / 100f
-                            when (val preState = downloadState) {
-                                is Running -> {
-                                    downloadState =
-                                        preState.copy(progress = progress, progressText = text)
-                                    NotificationUtil.notifyProgress(
-                                        notificationId = notificationId,
-                                        progress = progressPercentage.toInt(),
-                                        text = text,
-                                        title = viewState.title,
-                                        taskId = id,
-                                    )
-                                }
-                                else -> {}
-                            }
-                        },
-                    )
+                // A photo task carries its own URL and never reaches the engine; everything after
+                // this -- completion state, notification, history -- is shared with video tasks.
+                val result =
+                    if (photo != null) {
+                        DownloadUtil.downloadPhoto(
+                            videoInfo = requireNotNull(info),
+                            photoUrl = photo.photoUrl,
+                            index = photo.index,
+                            total = photo.total,
+                            preferences = preferences,
+                            progressCallback = progressCallback,
+                        )
+                    } else {
+                        DownloadUtil.downloadVideo(
+                            videoInfo = info,
+                            taskId = id,
+                            downloadPreferences = preferences,
+                            progressCallback = progressCallback,
+                        )
+                    }
+                result
                     .onSuccess { pathList ->
                         downloadState = Completed(pathList.firstOrNull())
 

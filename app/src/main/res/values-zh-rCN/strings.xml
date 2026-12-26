@@ -169,6 +169,8 @@
     <string name="list_view">列表视图</string>
     <string name="copy_link">复制链接</string>
     <string name="copy_all">全部复制</string>
+    <string name="pictures">图片</string>
+    <string name="download_pictures">下载全部图片</string>
     <string name="copy_error_report">复制报告</string>
     <string name="video_resolution">分辨率</string>
     <string name="video_file_size">视频文件大小</string>

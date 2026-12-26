@@ -188,7 +188,36 @@ object DownloadUtil {
                     addOption("--no-playlist")
                     addOption("--socket-timeout", "15")
                 }
-            return getVideoInfo(request, taskKey)
+            val engineResult = getVideoInfo(request, taskKey)
+            if (engineResult.isSuccess) {
+                // A post can carry a video *and* pictures; the engine only ever reports the video,
+                // so the pictures have to be attached even when it succeeded.
+                val info = engineResult.getOrNull()
+                val tweetId = info?.takeIf { it.extractorKey == DownloadedVideoInfo.TWITTER_EXTRACTOR }
+                    ?.let { TwitterImageFetcher.tweetIdFromUrl(url) }
+                if (info != null && tweetId != null) {
+                    val media = TwitterImageFetcher.fetchTweetMedia(tweetId).getOrNull()
+                    if (media != null && media.photos.isNotEmpty()) {
+                        return Result.success(info.copy(xPhotos = media.photos))
+                    }
+                }
+                return engineResult
+            }
+            val engineError = engineResult.exceptionOrNull()
+                ?: return engineResult
+            // Only an image-only post is rescued here: that is the one case the extractor refuses
+            // outright ("No video could be found") while the pictures are still reachable in a
+            // single GraphQL call. Any other failure keeps its own error.
+            if (!engineError.message.orEmpty().contains("No video could be found")) {
+                return Result.failure(engineError)
+            }
+            val tweetId = TwitterImageFetcher.tweetIdFromUrl(url) ?: return Result.failure(engineError)
+            val media =
+                TwitterImageFetcher.fetchTweetMedia(tweetId).getOrNull()
+                    ?.takeIf { it.photos.isNotEmpty() }
+                    ?: return Result.failure(engineError)
+            DiagLog.record("fetch", "image-only post: built info from graphql n=${media.photos.size}")
+            return Result.success(TwitterImageFetcher.toVideoInfo(tweetId, media, url))
         }
     }
 
@@ -682,6 +711,63 @@ object DownloadUtil {
                 videoInfo.toDownloadedVideoInfo(videoPath = it).copy(videoTitle = it.getFileName())
             )
         }
+
+    /**
+     * Downloads one X photo without the engine and records it like any finished task. The bundled
+     * engine discards photos outright, so this is the only route by which a picture reaches the
+     * history table.
+     */
+    @CheckResult
+    fun downloadPhoto(
+        videoInfo: VideoInfo,
+        photoUrl: String,
+        index: Int,
+        total: Int,
+        preferences: DownloadPreferences,
+        progressCallback: ((Float, Long, String) -> Unit)?,
+    ): Result<List<String>> {
+        val postText = videoInfo.description?.takeIf { it.isNotBlank() } ?: videoInfo.title
+        return runCatching {
+                // A SAF tree needs DocumentFile writes plus the temp-dir handoff that the engine
+                // path performs after the download; claiming success here would put the picture
+                // somewhere other than the directory the user picked.
+                if (preferences.sdcard) {
+                    error("SD card storage is not supported for picture downloads yet")
+                }
+                val base =
+                    if (preferences.privateMode) File(App.privateDownloadDir)
+                    else File(videoDownloadDir)
+                val directory =
+                    if (preferences.subdirectoryExtractor) {
+                        File(base, DownloadedVideoInfo.TWITTER_EXTRACTOR)
+                    } else {
+                        base
+                    }
+                val path =
+                    TwitterImageFetcher
+                        .downloadToFile(
+                            photo = TwitterImageFetcher.Photo(url = photoUrl, width = 0, height = 0),
+                            baseName = TwitterImageFetcher.sanitizeForFilename(postText),
+                            // A single picture needs no position marker, and `/` would be a path
+                            // separator.
+                            suffix = if (total > 1) "-${index + 1}-of-$total" else "",
+                            directory = directory,
+                            onProgress = { fraction, text ->
+                                progressCallback?.invoke(fraction * 100f, 0L, text)
+                            },
+                        )
+                        .getOrThrow()
+                FileUtil.scanFilesToMediaLibrary(listOf(path))
+                if (!preferences.privateMode) {
+                    DatabaseUtil.insertInfo(
+                        videoInfo
+                            .toDownloadedVideoInfo(videoPath = path)
+                            .copy(videoTitle = path.getFileName())
+                    )
+                }
+                listOf(path)
+            }
+    }
 
     @CheckResult
     fun downloadVideo(

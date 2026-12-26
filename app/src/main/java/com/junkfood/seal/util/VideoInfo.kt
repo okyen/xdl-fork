@@ -71,6 +71,12 @@ data class VideoInfo(
     @SerialName("requested_downloads") val requestedDownloads: List<RequestedDownload>? = null,
     @SerialName("requested_formats") val requestedFormats: List<Format>? = null,
     val filename: String? = null,
+    /**
+     * Pictures of an X post, filled in by [TwitterImageFetcher] rather than by the engine, which
+     * discards them. Kept on the info object so the task backup and the history row can name and
+     * re-download a picture without asking X again.
+     */
+    @SerialName("xPhotos") val xPhotos: List<TwitterImageFetcher.Photo> = emptyList(),
     @SerialName("_type") val type: String? = null,
 ) : YoutubeDLInfo
 
@@ -213,3 +219,10 @@ val VideoInfo.displayTitle: String
         if (extractorKey == DownloadedVideoInfo.TWITTER_EXTRACTOR && !description.isNullOrBlank())
             description!!
         else title
+
+/**
+ * Whether the quality panel has anything to offer. Checked in several places, so it lives here
+ * rather than as a copy of the same condition at each gate.
+ */
+val VideoInfo.hasDownloadableMedia: Boolean
+    get() = !formats.isNullOrEmpty() || xPhotos.isNotEmpty()

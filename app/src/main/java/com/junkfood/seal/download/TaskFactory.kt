@@ -1,11 +1,13 @@
 package com.junkfood.seal.download
 
 import androidx.annotation.CheckResult
+import com.junkfood.seal.database.objects.DownloadedVideoInfo
 import com.junkfood.seal.download.Task.DownloadState.Idle
 import com.junkfood.seal.download.Task.DownloadState.ReadyWithInfo
 import com.junkfood.seal.util.DownloadUtil.DownloadPreferences
 import com.junkfood.seal.util.Format
 import com.junkfood.seal.util.PlaylistResult
+import com.junkfood.seal.util.TwitterImageFetcher
 import com.junkfood.seal.util.VideoClip
 import com.junkfood.seal.util.VideoInfo
 import kotlin.math.roundToInt
@@ -109,6 +111,52 @@ object TaskFactory {
             }
 
         return taskList
+    }
+
+    /**
+     * @return One task per selected photo of an X post. Photos never reach the engine, so each task
+     *   carries its own direct URL and a synthetic [VideoInfo] that keeps the shared history
+     *   insertion path working.
+     */
+    @CheckResult
+    fun createWithPhotos(
+        videoInfo: VideoInfo,
+        tweetId: String,
+        photos: List<TwitterImageFetcher.Photo>,
+        selected: List<Int>,
+    ): List<TaskWithState> {
+        val preferences = DownloadPreferences.createFromPreferences()
+        val webpageUrl = videoInfo.webpageUrl ?: videoInfo.originalUrl.orEmpty()
+        return selected.map { index ->
+            val photo = photos[index]
+            val info =
+                videoInfo.copy(
+                    extractorKey = DownloadedVideoInfo.TWITTER_EXTRACTOR,
+                    thumbnail = photo.url,
+                    duration = null,
+                    formats = emptyList(),
+                )
+            val task =
+                Task(
+                    url = webpageUrl,
+                    preferences = preferences,
+                    type =
+                        Task.TypeInfo.Photo(
+                            tweetId = tweetId,
+                            index = index,
+                            total = photos.size,
+                            photoUrl = photo.url,
+                        ),
+                )
+            TaskWithState(
+                task,
+                Task.State(
+                    downloadState = ReadyWithInfo,
+                    videoInfo = info,
+                    viewState = Task.ViewState.fromVideoInfo(info),
+                ),
+            )
+        }
     }
 
     data class TaskWithState(val task: Task, val state: Task.State)

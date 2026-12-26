@@ -32,6 +32,7 @@ import com.junkfood.seal.ui.page.WelcomeDialog
 import com.junkfood.seal.util.CLIPBOARD_MONITOR
 import com.junkfood.seal.util.DarkThemePreference
 import com.junkfood.seal.util.FormatCache
+import com.junkfood.seal.util.hasDownloadableMedia
 import com.junkfood.seal.util.PreferenceUtil
 import com.junkfood.seal.util.PreferenceUtil.getBoolean
 import android.content.res.Configuration
@@ -204,7 +205,7 @@ fun DownloadPageV2(
         // The reference app comes back to the quality panel you left open; we only do so when
         // it was dismissed-by-nothing, since FormatCache is cleared on close.
         val cached = withContext(Dispatchers.IO) { FormatCache.load() }
-        if (cached != null && !cached.formats.isNullOrEmpty()) {
+        if (cached != null && cached.hasDownloadableMedia) {
             dialogViewModel.postAction(Action.RestoreFormats(cached))
         }
     }

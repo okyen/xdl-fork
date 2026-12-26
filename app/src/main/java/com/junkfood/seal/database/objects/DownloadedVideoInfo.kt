@@ -42,6 +42,12 @@ data class DownloadedVideoInfo(
             if (extractor == TWITTER_EXTRACTOR && videoDescription.isNotBlank()) videoDescription
             else videoTitle
 
+    /** Rows created by the X picture download, as opposed to a video or an audio track. */
+    fun isPicture(): Boolean =
+        videoPath.endsWith(".jpg", ignoreCase = true) ||
+            videoPath.endsWith(".png", ignoreCase = true) ||
+            videoPath.endsWith(".webp", ignoreCase = true)
+
     companion object {
         const val TWITTER_EXTRACTOR = "Twitter"
     }

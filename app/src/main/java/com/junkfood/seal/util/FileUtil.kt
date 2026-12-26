@@ -126,6 +126,14 @@ object FileUtil {
                 MediaScannerConnection.scanFile(context, this.toList().toTypedArray(), null, null)
             }
 
+    /**
+     * Scans exactly the given paths. The post-download helper above cannot be reused for pictures:
+     * it drops everything matching [THUMBNAIL_REGEX], which is precisely what an image download
+     * produces.
+     */
+    fun scanFilesToMediaLibrary(paths: List<String>) =
+        MediaScannerConnection.scanFile(context, paths.toTypedArray(), null, null)
+
     @CheckResult
     fun moveFilesToSdcard(tempPath: File, sdcardUri: String): Result<List<String>> {
         val uriList = mutableListOf<String>()

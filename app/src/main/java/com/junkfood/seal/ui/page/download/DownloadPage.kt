@@ -114,6 +114,7 @@ import com.junkfood.seal.util.CUSTOM_COMMAND
 import com.junkfood.seal.util.DEBUG
 import com.junkfood.seal.util.DISABLE_PREVIEW
 import com.junkfood.seal.util.DownloadUtil
+import com.junkfood.seal.util.hasDownloadableMedia
 import com.junkfood.seal.util.NOTIFICATION
 import com.junkfood.seal.util.PreferenceUtil
 import com.junkfood.seal.util.PreferenceUtil.getBoolean
@@ -239,7 +240,7 @@ fun DownloadPage(
 
     DisposableEffect(viewState.showFormatSelectionPage) {
         if (viewState.showFormatSelectionPage) {
-            if (!videoInfo.formats.isNullOrEmpty()) navigateToFormatPage()
+            if (videoInfo.hasDownloadableMedia) navigateToFormatPage()
         }
         onDispose { homePageViewModel.hideFormatPage() }
     }

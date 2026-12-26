@@ -22,6 +22,9 @@ private val TypeInfo.id: String
             is TypeInfo.CustomCommand ->
                 "${template.id}_${template.name}_${template.template.hashCode()}"
             is TypeInfo.Playlist -> "$index"
+            // Distinct per photo so one post with four pictures becomes four tasks instead of
+            // four tasks colliding on one id in the task grid.
+            is TypeInfo.Photo -> "photo_${tweetId}_$index"
             TypeInfo.URL -> ""
         }
 
@@ -46,6 +49,18 @@ data class Task(
     sealed interface TypeInfo {
 
         @Serializable data class Playlist(val index: Int = 0) : TypeInfo
+
+        /**
+         * One photo of an X post. The engine drops photos, so these never go through yt-dlp -- the
+         * direct URL is captured when the post is parsed.
+         */
+        @Serializable
+        data class Photo(
+            val tweetId: String = "",
+            val index: Int = 0,
+            val total: Int = 0,
+            val photoUrl: String = "",
+        ) : TypeInfo
 
         @Serializable data class CustomCommand(val template: CommandTemplate) : TypeInfo
 

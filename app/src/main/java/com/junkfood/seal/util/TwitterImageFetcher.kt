@@ -2,13 +2,17 @@ package com.junkfood.seal.util
 
 import android.util.Log
 import com.junkfood.seal.App
+import com.junkfood.seal.database.objects.DownloadedVideoInfo
 import com.junkfood.seal.util.FileUtil.getCookiesFile
+import com.junkfood.seal.util.PreferenceUtil.getBoolean
 import com.junkfood.seal.util.PreferenceUtil.getString
 import java.io.File
+import java.net.Inet4Address
 import java.util.concurrent.TimeUnit
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import okhttp3.Dns
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -50,12 +54,32 @@ object TwitterImageFetcher {
 
     private val json = Json { ignoreUnknownKeys = true }
 
+    @Serializable
     data class Photo(val url: String, val width: Int, val height: Int)
+
+    /**
+     * Everything an image-only post needs to be shown and filed without the engine: an X post with
+     * no video yields no yt-dlp info at all, so the panel header and the history row have to come
+     * from this response instead.
+     */
+    data class TweetMedia(
+        val text: String,
+        val author: String,
+        val createdAt: String,
+        val photos: List<Photo>,
+    )
 
     fun tweetIdFromUrl(url: String): String? =
         Regex("(?:/status/|/i/status/|/statuses/)(\\d+)").find(url)?.groupValues?.get(1)
 
     fun fetchPhotos(tweetId: String, useCookies: Boolean = true): Result<List<Photo>> =
+        fetchResult(tweetId, useCookies).map { photosOf(it) }
+
+    /** Text, author and pictures together -- what an image-only post needs to be rendered. */
+    fun fetchTweetMedia(tweetId: String, useCookies: Boolean = true): Result<TweetMedia> =
+        fetchResult(tweetId, useCookies).map { mediaOf(it) }
+
+    private fun fetchResult(tweetId: String, useCookies: Boolean): Result<GraphQLResult> =
         runCatching {
             val ctx = App.context
             val cookies =
@@ -108,18 +132,36 @@ object TwitterImageFetcher {
             }
             // A tombstone or an otherwise unavailable tweet carries no `legacy` at all. Treating
             // that as "zero photos" would tell the user the post has no images.
-            val legacy =
-                result.legacy ?: error("no tweet body (typename=${result.typename ?: "unknown"})")
-            val media = legacy.extendedEntities?.media ?: legacy.entities?.media.orEmpty()
-            media.filter { it.type == "photo" && !it.mediaUrlHttps.isNullOrEmpty() }
-                .map {
-                    Photo(
-                        url = asOriginalSize(it.mediaUrlHttps!!),
-                        width = it.originalInfo?.width ?: 0,
-                        height = it.originalInfo?.height ?: 0,
-                    )
-                }
+            result.legacy ?: error("no tweet body (typename=${result.typename ?: "unknown"})")
+            result
         }
+
+    private fun photosOf(result: GraphQLResult): List<Photo> {
+        val legacy = result.legacy ?: return emptyList()
+        val media = legacy.extendedEntities?.media ?: legacy.entities?.media.orEmpty()
+        return media.filter { it.type == "photo" && !it.mediaUrlHttps.isNullOrEmpty() }
+            .map {
+                Photo(
+                    url = asOriginalSize(it.mediaUrlHttps!!),
+                    width = it.originalInfo?.width ?: 0,
+                    height = it.originalInfo?.height ?: 0,
+                )
+            }
+    }
+
+    private fun mediaOf(result: GraphQLResult): TweetMedia {
+        val legacy = result.legacy
+        val user = result.core?.userResults?.result?.legacy ?: legacy?.user?.legacy
+        return TweetMedia(
+            // Long posts live in `note_tweet` rather than `full_text`, which is capped.
+            text =
+                legacy?.noteTweet?.results?.result?.text?.takeIf { it.isNotBlank() }
+                    ?: legacy?.fullText.orEmpty(),
+            author = user?.name?.takeIf { it.isNotBlank() } ?: user?.screenName.orEmpty(),
+            createdAt = legacy?.createdAt.orEmpty(),
+            photos = photosOf(result),
+        )
+    }
 
     /** `media_url_https` points at the `small` variant; the name parameter is what picks the size. */
     private fun asOriginalSize(mediaUrlHttps: String): String =
@@ -134,6 +176,18 @@ object TwitterImageFetcher {
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(20, TimeUnit.SECONDS)
             .apply { UpdateUtil.proxyConfig()?.let { proxy(it) } }
+            // The engine has a switch for networks where the IPv6 route to X just hangs; the
+            // picture path has to honour it too instead of waiting out the connect timeout.
+            .apply {
+                if (FORCE_IPV4.getBoolean()) {
+                    dns(
+                        Dns { hostname ->
+                            val all = Dns.SYSTEM.lookup(hostname)
+                            all.filterIsInstance<Inet4Address>().ifEmpty { all }
+                        }
+                    )
+                }
+            }
             .build()
 
     /** Netscape `cookies.txt` as written by the in-app login page. */
@@ -165,6 +219,24 @@ object TwitterImageFetcher {
                     ?: error("guest activate returned no token")
             }
 
+    /**
+     * Stands in for the engine's info when a post has pictures but no video, which is the case the
+     * extractor outright rejects. Nothing downstream has to know the difference.
+     */
+    fun toVideoInfo(tweetId: String, media: TweetMedia, webpageUrl: String): VideoInfo =
+        VideoInfo(
+            id = tweetId,
+            title = media.text.replace('\n', ' ').trim().take(100),
+            description = media.text,
+            uploader = media.author,
+            webpageUrl = webpageUrl,
+            originalUrl = webpageUrl,
+            thumbnail = media.photos.firstOrNull()?.url,
+            extractor = "twitter",
+            extractorKey = DownloadedVideoInfo.TWITTER_EXTRACTOR,
+            xPhotos = media.photos,
+        )
+
     @Serializable
     private data class GuestResponse(@SerialName("guest_token") val guestToken: String? = null)
 
@@ -182,12 +254,45 @@ object TwitterImageFetcher {
         @SerialName("__typename") val typename: String? = null,
         val reason: String? = null,
         val legacy: GraphQLLegacy? = null,
+        // The author sits under `core.user_results.result.legacy`, not inside `legacy`.
+        val core: GraphQLCore? = null,
     )
+
+    @Serializable
+    private data class GraphQLCore(
+        @SerialName("user_results") val userResults: GraphQLUserNode? = null,
+    )
+
+    @Serializable
+    private data class GraphQLUserNode(val result: GraphQLUser? = null)
 
     @Serializable
     private data class GraphQLLegacy(
         @SerialName("extended_entities") val extendedEntities: GraphQLMediaList? = null,
         val entities: GraphQLMediaList? = null,
+        @SerialName("full_text") val fullText: String? = null,
+        @SerialName("created_at") val createdAt: String? = null,
+        @SerialName("note_tweet") val noteTweet: GraphQLNoteTweet? = null,
+        val user: GraphQLUser? = null,
+    )
+
+    @Serializable
+    private data class GraphQLNoteTweet(val results: GraphQLNoteResults? = null)
+
+    @Serializable
+    private data class GraphQLNoteResults(val result: GraphQLNoteText? = null)
+
+    @Serializable
+    private data class GraphQLNoteText(val text: String? = null)
+
+    /** Nested the same way as the tweet itself: the display name and handle sit under `legacy`. */
+    @Serializable
+    private data class GraphQLUser(val legacy: GraphQLUserLegacy? = null)
+
+    @Serializable
+    private data class GraphQLUserLegacy(
+        val name: String? = null,
+        @SerialName("screen_name") val screenName: String? = null,
     )
 
     @Serializable
@@ -199,6 +304,73 @@ object TwitterImageFetcher {
         @SerialName("media_url_https") val mediaUrlHttps: String? = null,
         @SerialName("original_info") val originalInfo: GraphQLOriginalInfo? = null,
     )
+
+    /**
+     * Streams one photo into [directory]. The session cookies are deliberately not sent: media ids
+     * on the CDN are self-contained, and the stored cookies are scoped to x.com rather than the
+     * media host.
+     */
+    fun downloadToFile(
+        photo: Photo,
+        baseName: String,
+        suffix: String,
+        directory: File,
+        onProgress: (Float, String) -> Unit,
+    ): Result<String> =
+        runCatching {
+            if (!directory.isDirectory && !directory.mkdirs()) {
+                error("cannot create download directory")
+            }
+            val target = uniqueFile(directory, "$baseName$suffix.jpg")
+            client()
+                .newCall(Request.Builder().url(photo.url).header("User-Agent", USER_AGENT).build())
+                .execute()
+                .use { response ->
+                    if (response.code !in 200..299) error("media HTTP ${response.code}")
+                    val body = response.body ?: error("empty response body")
+                    val declared =
+                        response.headers["content-length"]?.toLongOrNull() ?: 0L
+                    body.byteStream().use { input ->
+                        target.outputStream().use { out ->
+                            val buffer = ByteArray(64 * 1024)
+                            var written = 0L
+                            while (true) {
+                                val read = input.read(buffer)
+                                if (read < 0) break
+                                out.write(buffer, 0, read)
+                                written += read
+                                if (declared > 0L) {
+                                    onProgress(written.toFloat() / declared.toFloat(), "${written / 1024} KB")
+                                }
+                            }
+                        }
+                    }
+                    if (target.length() == 0L) error("wrote nothing")
+                    Log.i(TAG, "saved ${target.name}: ${target.length()} B, declared ${declared}B")
+                    target.absolutePath
+                }
+        }
+
+    /** Post text makes a good filename only after the separators are gone and the length is bounded. */
+    fun sanitizeForFilename(text: String, maxLength: Int = 60): String =
+        text.replace(Regex("[\\\\/:*?\"<>|\\r\\n\\t]"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+            .trimEnd('.')
+            .take(maxLength)
+            .trimEnd()
+            .ifEmpty { "x-photo" }
+
+    private fun uniqueFile(directory: File, name: String): File {
+        val base = name.removeSuffix(".jpg")
+        var candidate = File(directory, name)
+        var attempt = 2
+        while (candidate.exists()) {
+            candidate = File(directory, "$base ($attempt).jpg")
+            attempt += 1
+        }
+        return candidate
+    }
 
     @Serializable
     private data class GraphQLOriginalInfo(val width: Int = 0, val height: Int = 0)
