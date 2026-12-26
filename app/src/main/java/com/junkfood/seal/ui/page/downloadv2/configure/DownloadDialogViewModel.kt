@@ -182,7 +182,7 @@ class DownloadDialogViewModel(private val downloader: DownloaderV2) : ViewModel(
                 DiagLog.record("fetch", "skip in-flight $target")
                 return@launch
             }
-            if (DatabaseUtil.findHistoryByUrl(url) != null) {
+            if (DatabaseUtil.findMediaHistoryByUrl(url) != null) {
                 DiagLog.record("fetch", "skip already-downloaded $target")
                 withContext(Dispatchers.Main) {
                     ToastUtil.makeToastSuspend(

@@ -39,10 +39,17 @@ object DatabaseUtil {
      * The reference app refuses to re-fetch a link it already has, so the lookup has to survive
      * the usual variants of the same post link (query strings, m./www., short domains).
      */
-    suspend fun findHistoryByUrl(url: String): DownloadedVideoInfo? {
+    /**
+     * The history row that holds the actual media for this URL. Picture rows are deliberately
+     * excluded: they share the post URL, so counting them here would make a post whose pictures
+     * were saved impossible to open again for its video.
+     */
+    suspend fun findMediaHistoryByUrl(url: String): DownloadedVideoInfo? {
         val target = normalizeUrl(url)
         if (target.isEmpty()) return null
-        return getDownloadHistory().firstOrNull { normalizeUrl(it.videoUrl) == target }
+        return getDownloadHistory().firstOrNull {
+            normalizeUrl(it.videoUrl) == target && !it.isPicture()
+        }
     }
 
     fun normalizeUrl(url: String): String {
