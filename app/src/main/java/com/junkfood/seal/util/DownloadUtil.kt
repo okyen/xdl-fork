@@ -782,6 +782,9 @@ object DownloadUtil {
         videoInfo: VideoInfo? = null,
         playlistUrl: String = "",
         playlistItem: Int = 0,
+        // An X post of several videos has to select its item even though the user did not ask to
+        // download a whole playlist; without this the flag stays behind the playlist preference.
+        forcePlaylistItem: Boolean = false,
         taskId: String,
         downloadPreferences: DownloadPreferences,
         progressCallback: ((Float, Long, String) -> Unit)?,
@@ -851,7 +854,7 @@ object DownloadUtil {
                         addOption("-r", "${maxDownloadRate}K")
                     }
 
-                    if (playlistItem != 0 && downloadPlaylist) {
+                    if (playlistItem != 0 && (downloadPlaylist || forcePlaylistItem)) {
                         addOption("--playlist-items", playlistItem)
                         if (subdirectoryPlaylistTitle && !videoInfo.playlist.isNullOrEmpty()) {
                             outputBuilder.append(PLAYLIST_TITLE_SUBDIRECTORY_PREFIX)

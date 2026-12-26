@@ -171,6 +171,7 @@
     <string name="copy_all">全部複製</string>
     <string name="pictures">圖片</string>
     <string name="download_pictures">下載全部圖片</string>
+    <string name="video_item">影片 %1$d</string>
     <string name="copy_error_report">複製報告</string>
     <string name="concurrent_download_desc">以更多執行緒下載 M3U8/MPD 影片</string>
     <string name="import_from_clipboard">從剪貼簿匯入</string>

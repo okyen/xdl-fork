@@ -22,6 +22,7 @@ private val TypeInfo.id: String
             is TypeInfo.CustomCommand ->
                 "${template.id}_${template.name}_${template.template.hashCode()}"
             is TypeInfo.Playlist -> "$index"
+            is TypeInfo.XItem -> "xitem_$index"
             // Distinct per photo so one post with four pictures becomes four tasks instead of
             // four tasks colliding on one id in the task grid.
             is TypeInfo.Photo -> "photo_${tweetId}_$index"
@@ -49,6 +50,12 @@ data class Task(
     sealed interface TypeInfo {
 
         @Serializable data class Playlist(val index: Int = 0) : TypeInfo
+
+        /**
+         * One video of an X post that holds several. yt-dlp numbers the streams the same way in
+         * every item, so the position within the post is what picks the right one.
+         */
+        @Serializable data class XItem(val index: Int = 0) : TypeInfo
 
         /**
          * One photo of an X post. The engine drops photos, so these never go through yt-dlp -- the

@@ -77,6 +77,12 @@ data class VideoInfo(
      * re-download a picture without asking X again.
      */
     @SerialName("xPhotos") val xPhotos: List<TwitterImageFetcher.Photo> = emptyList(),
+    /**
+     * An X post holding several videos arrives as a playlist: the top level has no formats at all
+     * and each entry carries its own. [PlaylistResult] is the engine's other playlist shape, and
+     * its entries have no formats, so the quality panel needs these.
+     */
+    @SerialName("entries") val entries: List<PlaylistEntry>? = emptyList(),
     @SerialName("_type") val type: String? = null,
 ) : YoutubeDLInfo
 
@@ -200,6 +206,10 @@ data class PlaylistEntry(
     val uploader: String? = null,
     val channel: String? = null,
     val thumbnails: List<Thumbnail>? = emptyList(),
+    // An X post with several videos comes back as a playlist whose top level carries no formats
+    // at all; every entry has its own list, and the format ids repeat from entry to entry.
+    @SerialName("formats") val formats: List<Format>? = null,
+    @SerialName("thumbnail") val thumbnail: String? = null,
 )
 
 @Serializable
@@ -225,4 +235,29 @@ val VideoInfo.displayTitle: String
  * rather than as a copy of the same condition at each gate.
  */
 val VideoInfo.hasDownloadableMedia: Boolean
-    get() = !formats.isNullOrEmpty() || xPhotos.isNotEmpty()
+    get() = !formats.isNullOrEmpty() || xPhotos.isNotEmpty() || xVideoItems.size > 1
+
+/**
+ * The videos of an X post that holds several. yt-dlp returns those as a playlist with no formats
+ * on the top level, so the quality panel would otherwise show only the pictures.
+ */
+val VideoInfo.xVideoItems: List<PlaylistEntry>
+    get() =
+        if (extractorKey == DownloadedVideoInfo.TWITTER_EXTRACTOR)
+            entries.orEmpty().filter { !it.formats.isNullOrEmpty() }
+        else emptyList()
+
+/**
+ * The post as though one of its videos were the whole recording, so the quality panel and the task
+ * it produces both work on the selected item.
+ */
+fun VideoInfo.withXItem(index: Int): VideoInfo =
+    xVideoItems.getOrNull(index)?.let { item ->
+        copy(
+            formats = item.formats,
+            duration = item.duration,
+            thumbnail = item.thumbnail,
+            title = item.title ?: title,
+        )
+    }
+        ?: this

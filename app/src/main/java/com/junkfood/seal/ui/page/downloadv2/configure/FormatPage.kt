@@ -117,6 +117,8 @@ import com.junkfood.seal.util.VideoClip
 import com.junkfood.seal.util.VideoInfo
 import com.junkfood.seal.util.displayTitle
 import com.junkfood.seal.util.hasDownloadableMedia
+import com.junkfood.seal.util.withXItem
+import com.junkfood.seal.util.xVideoItems
 import com.junkfood.seal.util.toFileSizeText
 import com.junkfood.seal.util.toHttpsUrl
 import kotlin.math.min
@@ -134,6 +136,9 @@ private data class FormatConfig(
     val selectedSubtitles: List<String>,
     val selectedAutoCaptions: List<String>,
     val photoIndices: List<Int> = emptyList(),
+    // 1-based position within an X post of several videos; 0 means the formats came from the post
+    // itself rather than one of its items.
+    val playlistItem: Int = 0,
 )
 
 @Composable
@@ -179,13 +184,16 @@ fun FormatPage(
             if (formatList.isNotEmpty()) {
                 downloader.enqueue(
                     TaskFactory.createWithConfigurations(
-                        videoInfo = videoInfo,
+                        videoInfo =
+                            if (playlistItem > 0) videoInfo.withXItem(playlistItem - 1)
+                            else videoInfo,
                         formatList = formatList,
                         videoClips = videoClips,
                         splitByChapter = splitByChapter,
                         newTitle = newTitle,
                         selectedSubtitles = selectedSubtitles,
                         selectedAutoCaptions = selectedAutoCaptions,
+                        playlistItem = playlistItem,
                     )
                 )
             }
@@ -325,7 +333,12 @@ private fun FormatPageImpl(
 
     // The old guard was `formats.isNullOrEmpty()`, which also smart-cast the list; an image-only
     // post has no formats but does have pictures, so the nullability is resolved once here instead.
-    val formats = videoInfo.formats.orEmpty()
+    val xItems = videoInfo.xVideoItems
+    var selectedItem by remember(videoInfo.id) { mutableIntStateOf(0) }
+    // A post of several videos has its streams inside the items, and yt-dlp repeats the format ids
+    // from one item to the next, so the panel works on the selected item as if it were the video.
+    val source = if (xItems.size > 1) videoInfo.withXItem(selectedItem) else videoInfo
+    val formats = source.formats.orEmpty()
     if (formats.isEmpty() && videoInfo.xPhotos.isEmpty()) return
     val videoOnlyFormats =
         formats.filter { it.vcodec != "none" && it.acodec == "none" }.bestFirst()
@@ -343,11 +356,11 @@ private fun FormatPageImpl(
     // to yt-dlp's own pick when the stream is split.
     val suggestedFormats: List<Format> =
         videoAudioFormats.firstOrNull()?.let { listOf(it) }
-            ?: videoInfo.requestedFormats
-            ?: videoInfo.requestedDownloads?.flatMap { it.requestedFormats ?: emptyList() }
+            ?: source.requestedFormats
+            ?: source.requestedDownloads?.flatMap { it.requestedFormats ?: emptyList() }
             ?: emptyList()
 
-    val duration = videoInfo.duration ?: 0.0
+    val duration = source.duration ?: 0.0
 
     var videoOnlyItemLimit by remember { mutableIntStateOf(6) }
     var audioOnlyItemLimit by remember { mutableIntStateOf(6) }
@@ -385,7 +398,7 @@ private fun FormatPageImpl(
     var isSplittingVideo by remember { mutableStateOf(false) }
     val isSplitByChapterAvailable = !videoInfo.chapters.isNullOrEmpty()
 
-    val videoDurationRange = 0f..(videoInfo.duration?.toFloat() ?: 0f)
+    val videoDurationRange = 0f..(source.duration?.toFloat() ?: 0f)
     var showVideoClipDialog by remember { mutableStateOf(false) }
     var showRenameDialog by remember { mutableStateOf(false) }
     var showSubtitleSelectionDialog by remember { mutableStateOf(false) }
@@ -411,8 +424,8 @@ private fun FormatPageImpl(
         derivedStateOf {
             mutableListOf<Format>().apply {
                 if (isSuggestedFormatSelected) {
-                    videoInfo.requestedFormats?.let { addAll(it) }
-                        ?: videoInfo.requestedDownloads?.forEach {
+                    source.requestedFormats?.let { addAll(it) }
+                        ?: source.requestedDownloads?.forEach {
                             it.requestedFormats?.let { addAll(it) }
                         }
                 } else {
@@ -462,6 +475,7 @@ private fun FormatPageImpl(
                 newTitle = videoTitle,
                 selectedSubtitles = selectedSubtitles,
                 selectedAutoCaptions = selectedAutoCaptions,
+                playlistItem = if (xItems.size > 1) selectedItem + 1 else 0,
             )
         )
         onNavigateBack()
@@ -517,6 +531,8 @@ private fun FormatPageImpl(
                                 newTitle = videoTitle,
                                 selectedSubtitles = selectedSubtitles,
                                 selectedAutoCaptions = selectedAutoCaptions,
+                                playlistItem =
+                                    if (xItems.size > 1) selectedItem + 1 else 0,
                             )
                         )
                     },
@@ -544,7 +560,7 @@ private fun FormatPageImpl(
             columns = GridCells.Adaptive(320.dp),
             contentPadding = PaddingValues(8.dp),
         ) {
-            videoInfo.run {
+            source.run {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     FormatVideoPreview(
                         modifier = Modifier.padding(horizontal = 8.dp),
@@ -561,6 +577,23 @@ private fun FormatPageImpl(
                         onRename = { showRenameDialog = true },
                         onOpenThumbnail = { uriHandler.openUri(thumbnail.toHttpsUrl()) },
                     )
+                }
+            }
+
+            if (xItems.size > 1) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        xItems.forEachIndexed { index, _ ->
+                            VideoFilterChip(
+                                selected = index == selectedItem,
+                                onClick = { selectedItem = index },
+                                label = stringResource(R.string.video_item, index + 1),
+                            )
+                        }
+                    }
                 }
             }
 

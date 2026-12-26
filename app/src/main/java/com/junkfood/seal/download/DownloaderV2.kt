@@ -285,6 +285,7 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
             return
         }
         val photo = type as? TypeInfo.Photo
+        val xItem = (type as? TypeInfo.XItem)?.index ?: 0
         val progressCallback: (Float, Long, String) -> Unit = { progressPercentage, _, text ->
             val progress = progressPercentage / 100f
             when (val preState = downloadState) {
@@ -318,6 +319,8 @@ class DownloaderV2Impl(private val appContext: Context) : DownloaderV2, KoinComp
                     } else {
                         DownloadUtil.downloadVideo(
                             videoInfo = info,
+                            playlistItem = xItem,
+                            forcePlaylistItem = xItem > 0,
                             taskId = id,
                             downloadPreferences = preferences,
                             progressCallback = progressCallback,

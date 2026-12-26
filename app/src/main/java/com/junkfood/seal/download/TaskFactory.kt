@@ -26,6 +26,7 @@ object TaskFactory {
         newTitle: String,
         selectedSubtitles: List<String>,
         selectedAutoCaptions: List<String>,
+        playlistItem: Int = 0,
     ): TaskWithState {
         val fileSize =
             formatList.fold(.0) { acc, format ->
@@ -70,7 +71,14 @@ object TaskFactory {
                     }
                 }
 
-        val task = Task(url = info.originalUrl.toString(), preferences = preferences)
+        val task =
+            Task(
+                url = info.originalUrl.toString(),
+                preferences = preferences,
+                type =
+                    if (playlistItem > 0) Task.TypeInfo.XItem(index = playlistItem)
+                    else Task.TypeInfo.URL,
+            )
         val state =
             Task.State(
                 downloadState = ReadyWithInfo,
