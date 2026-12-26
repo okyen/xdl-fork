@@ -13,6 +13,7 @@ import com.junkfood.seal.util.DownloadUtil
 import com.junkfood.seal.util.FormatCache
 import com.junkfood.seal.util.PlaylistResult
 import com.junkfood.seal.util.ToastUtil
+import com.junkfood.seal.util.TwitterImageFetcher
 import com.junkfood.seal.util.VideoInfo
 import com.yausername.youtubedl_android.YoutubeDL
 import kotlinx.coroutines.Dispatchers
@@ -182,14 +183,18 @@ class DownloadDialogViewModel(private val downloader: DownloaderV2) : ViewModel(
                 DiagLog.record("fetch", "skip in-flight $target")
                 return@launch
             }
-            if (DatabaseUtil.findMediaHistoryByUrl(url) != null) {
+            val saved = DatabaseUtil.findMediaHistoryByUrl(url)
+            if (saved != null) {
                 DiagLog.record("fetch", "skip already-downloaded $target")
                 withContext(Dispatchers.Main) {
                     ToastUtil.makeToastSuspend(
                         App.context.getString(R.string.already_downloaded_hint)
                     )
                 }
-                return@launch
+                // An X post carries several recordings at once, so one saved file says nothing
+                // about the rest of them. The hint stands, the panel still opens.
+                if (TwitterImageFetcher.tweetIdFromUrl(url) == null) return@launch
+                DiagLog.record("fetch", "continue: X post may hold more media than the saved row")
             }
             DiagLog.record("fetch", "start $target audioOnly=$audioOnly")
             runFetchFormat(url, audioOnly, preferences)
