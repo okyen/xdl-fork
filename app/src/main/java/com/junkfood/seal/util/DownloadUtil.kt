@@ -62,6 +62,14 @@ object DownloadUtil {
 
     private const val TAG = "DownloadUtil"
 
+    /** What a finished media file can be named with, so the suffix can be taken back off. */
+    private val MEDIA_EXTENSION =
+        Regex(
+            "\\.(mp4|mkv|webm|mov|m4v|avi|wmv|flv|3gp|ts|m2ts|asf|divx|" +
+                "m4a|mp3|opus|ogg|oga|wav|flac|aac|mka|aiff|alac|wma)$",
+            RegexOption.IGNORE_CASE,
+        )
+
     const val BASENAME = "%(title).200B"
 
     const val EXTENSION = ".%(ext)s"
@@ -963,11 +971,16 @@ object DownloadUtil {
     ): Result<List<String>> =
         preferences.run {
             val fileName =
-                preferences.newTitle.ifEmpty {
-                    videoInfo.filename
-                        ?: videoInfo.requestedDownloads?.firstOrNull()?.filename
-                        ?: videoInfo.title
-                }
+                preferences.newTitle
+                    .ifEmpty {
+                        videoInfo.filename
+                            ?: videoInfo.requestedDownloads?.firstOrNull()?.filename
+                            ?: videoInfo.title
+                    }
+                    // The lookup below matches on a substring of the path, and the download
+                    // template inserts ` [id]` between the name and the extension, so the
+                    // extension that `filename` now carries has to come back off.
+                    .let { MEDIA_EXTENSION.replace(it, "") }
 
             Log.d(TAG, "onFinishDownloading: $fileName")
             if (sdcard) {
