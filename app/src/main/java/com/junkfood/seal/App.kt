@@ -25,6 +25,7 @@ import com.junkfood.seal.ui.page.videolist.VideoListViewModel
 import com.junkfood.seal.util.AUDIO_DIRECTORY
 import com.junkfood.seal.util.COMMAND_DIRECTORY
 import com.junkfood.seal.util.DatabaseUtil
+import com.junkfood.seal.util.DiagLog
 import com.junkfood.seal.util.DownloadUtil
 import com.junkfood.seal.util.FileUtil
 import com.junkfood.seal.util.FileUtil.createEmptyFile
@@ -91,6 +92,9 @@ class App : Application() {
             try {
                 YoutubeDL.init(this@App)
                 UpdateUtil.applyBundledYtDlp(this@App)
+                // Without this the version shown in settings is the library's own cache, which a
+                // fresh install never filled in at all.
+                DiagLog.probeEngineVersion()
                 FFmpeg.init(this@App)
                 Aria2c.init(this@App)
                 DownloadUtil.getCookiesContentFromDatabase().getOrNull()?.let {

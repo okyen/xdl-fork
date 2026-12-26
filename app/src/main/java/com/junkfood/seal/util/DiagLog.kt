@@ -84,7 +84,7 @@ object DiagLog {
      * `version()` only reads the preference the self-updater writes, so a bundled engine
      * reports nothing until we actually ask it.
      */
-    private fun probeEngineVersion(): String? =
+    fun probeEngineVersion(): String? =
         runCatching {
             YoutubeDL.getInstance()
                 .execute(

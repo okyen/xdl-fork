@@ -180,7 +180,12 @@ fun GeneralDownloadPreferences(onNavigateBack: () -> Unit, navigateToTemplate: (
                 item {
                     var ytdlpVersion by remember {
                         mutableStateOf(
-                            YoutubeDL.getInstance().version(context.applicationContext)
+                            // One source with the post-update toast below: the library cache is
+                            // only written by the library's own updater, so it can name a version
+                            // that is not the binary actually running.
+                            YT_DLP_VERSION.getString().ifEmpty {
+                                    YoutubeDL.getInstance().version(context.applicationContext)
+                                }
                                 ?: context.getString(R.string.ytdlp_update)
                         )
                     }
