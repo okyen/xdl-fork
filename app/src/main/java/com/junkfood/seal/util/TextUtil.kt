@@ -107,7 +107,10 @@ fun Number?.toBitrateText(): String {
 }
 
 fun getErrorReport(th: Throwable, url: String): String =
-    App.getVersionReport() + "\nURL: ${url}\n${th.message}"
+    // yt-dlp repeats the full URL inside its own error text, so both halves have to be scrubbed --
+    // a pasted subscription or cookie-bearing link would otherwise leak its token into GitHub
+    // issues.
+    DiagLog.redact(App.getVersionReport() + "\nURL: ${url}\n${th.message}")
 
 @Deprecated(
     "Use findURLsFromString instead",

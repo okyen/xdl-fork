@@ -27,11 +27,23 @@ object DiagLog {
     private val dir: File get() = File(App.context.filesDir, "logs")
     private val journal: File get() = File(dir, "diag.txt")
 
-    private fun redact(text: String): String =
+    internal fun redact(text: String): String =
         text
             .replace(Regex("--cookies(?![\\w-])(?:[= ][^\\s\"]+)?"), "--cookies <file>")
             .replace(Regex("(auth_token|ct0|_twitter_sess|guest_id)=([^&;\\s\"=]{4,})"), "$1=<redacted>")
             .replace(Regex("(?i)user-agent:?\\s*[^\\n;\"]{6,}"), "user-agent=<set>")
+            // A clipboard URL is logged verbatim on every fetch, and links pasted from other apps
+            // carry their credential in the query -- an airport subscription link is
+            // `/client/subscribe?token=<key>`. The video id lives in the path, so dropping the
+            // query costs nothing diagnostically while keeping this file safe to paste.
+            .replace(Regex("(https?://[^\\s\"']+?)\\?[^\\s\"']*"), "$1?<query>")
+            // yt-dlp also quotes the target without its scheme and host -- `ERROR: [generic]
+            // subscribe?token=<key>` -- so a URL-shaped pattern alone misses it. Match the
+            // credential-looking parameter itself instead.
+            .replace(
+                Regex("(?i)\\b(token|api_key|apikey|access_token|secret|password|passwd|signature|sig|key)=([^&;\\s\"']{4,})"),
+                "$1=<redacted>",
+            )
 
     fun record(kind: String, detail: String) {
         runCatching {
