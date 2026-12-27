@@ -134,6 +134,38 @@ object FileUtil {
     fun scanFilesToMediaLibrary(paths: List<String>) =
         MediaScannerConnection.scanFile(context, paths.toTypedArray(), null, null)
 
+    /**
+     * Copies one downloaded file into the SAF tree the user picked and deletes the local copy only
+     * after the copy succeeded. [moveFilesToSdcard] cannot be reused here: it wipes the whole
+     * directory it was handed, which for pictures is the shared download folder.
+     */
+    @CheckResult
+    fun copyFileToSdcard(source: File, sdcardUri: String): Result<String> =
+        runCatching {
+            val destDir =
+                Uri.parse(sdcardUri).run {
+                    DocumentsContract.buildDocumentUriUsingTree(
+                        this,
+                        DocumentsContract.getTreeDocumentId(this),
+                    )
+                }
+            val mimeType =
+                MimeTypeMap.getSingleton().getMimeTypeFromExtension(source.extension) ?: "*/*"
+            val destUri =
+                DocumentsContract.createDocument(
+                    context.contentResolver,
+                    destDir,
+                    mimeType,
+                    source.name,
+                ) ?: error("SAF createDocument returned null")
+            context.contentResolver.openOutputStream(destUri)?.use { out ->
+                source.inputStream().use { it.copyTo(out) }
+            } ?: error("SAF openOutputStream returned null")
+            if (source.length() == 0L) error("copied nothing into the SAF tree")
+            source.delete()
+            destUri.toString()
+        }
+
     @CheckResult
     fun moveFilesToSdcard(tempPath: File, sdcardUri: String): Result<List<String>> {
         val uriList = mutableListOf<String>()

@@ -607,10 +607,14 @@ private fun FormatPageImpl(
                                     (formatInfo.width?.roundToInt() ?: formatInfo.height?.roundToInt())
                                         ?.let { "${it}P" }
                                         ?: formatInfo.format.orEmpty()
-                                val bytes =
-                                    formatInfo.fileSize
-                                        ?: formatInfo.fileSizeApprox
-                                        ?: (duration * (formatInfo.tbr ?: 0.0) * 125)
+                                val bytes = formatInfo.fileSize
+                                val approxBytes =
+                                    if (bytes == null) {
+                                        formatInfo.fileSizeApprox
+                                            ?: (duration * (formatInfo.tbr ?: 0.0) * 125)
+                                    } else {
+                                        0.0
+                                    }
                                 val isHD = (formatInfo.height ?: 0.0) >= 1080
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
@@ -646,7 +650,15 @@ private fun FormatPageImpl(
                                         }
                                     }
                                     Spacer(modifier = Modifier.weight(1f))
-                                    if (bytes > 0) {
+                                    // A tilde marks an estimate: X resolves one URL to two format
+                                    // tables (status tweet vs media entity), so this number can name
+                                    // a different stream than the one `-f` ends up downloading.
+                                    if (approxBytes > 0) {
+                                        Text(
+                                            text = "~" + approxBytes.toFileSizeText(),
+                                            style = MaterialTheme.typography.titleMedium,
+                                        )
+                                    } else if (bytes != null && bytes > 0) {
                                         Text(
                                             text = bytes.toFileSizeText(),
                                             style = MaterialTheme.typography.titleMedium,

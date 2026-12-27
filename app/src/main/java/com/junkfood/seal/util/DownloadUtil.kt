@@ -25,6 +25,7 @@ import com.junkfood.seal.R
 import com.junkfood.seal.database.objects.CommandTemplate
 import com.junkfood.seal.database.objects.DownloadedVideoInfo
 import com.junkfood.seal.ui.page.settings.network.Cookie
+import com.junkfood.seal.util.FileUtil.copyFileToSdcard
 import com.junkfood.seal.util.FileUtil.getArchiveFile
 import com.junkfood.seal.util.FileUtil.getConfigFile
 import com.junkfood.seal.util.FileUtil.getCookiesFile
@@ -736,12 +737,6 @@ object DownloadUtil {
     ): Result<List<String>> {
         val postText = videoInfo.description?.takeIf { it.isNotBlank() } ?: videoInfo.title
         return runCatching {
-                // A SAF tree needs DocumentFile writes plus the temp-dir handoff that the engine
-                // path performs after the download; claiming success here would put the picture
-                // somewhere other than the directory the user picked.
-                if (preferences.sdcard) {
-                    error("SD card storage is not supported for picture downloads yet")
-                }
                 val base =
                     if (preferences.privateMode) File(App.privateDownloadDir)
                     else File(videoDownloadDir)
@@ -765,15 +760,36 @@ object DownloadUtil {
                             },
                         )
                         .getOrThrow()
-                FileUtil.scanFilesToMediaLibrary(listOf(path))
-                if (!preferences.privateMode) {
-                    DatabaseUtil.insertInfo(
-                        videoInfo
-                            .toDownloadedVideoInfo(videoPath = path)
-                            .copy(videoTitle = path.getFileName())
-                    )
+                // A SAF tree is not writable by the engine, so the picture lands in the regular
+                // directory first and then copies through the same DocumentFile handoff the video
+                // path uses; the local copy is removed only after the copy succeeded.
+                if (preferences.sdcard && !preferences.privateMode) {
+                    val copied: List<String> =
+                        FileUtil.copyFileToSdcard(
+                                source = File(path),
+                                sdcardUri = preferences.sdcardUri,
+                            )
+                            .onSuccess { uri ->
+                                DatabaseUtil.insertInfo(
+                                    videoInfo
+                                        .toDownloadedVideoInfo(videoPath = uri)
+                                        .copy(videoTitle = File(path).name)
+                                )
+                            }
+                            .map { listOf(it) }
+                            .getOrElse { listOf(path) }
+                    copied
+                } else {
+                    FileUtil.scanFilesToMediaLibrary(listOf(path))
+                    if (!preferences.privateMode) {
+                        DatabaseUtil.insertInfo(
+                            videoInfo
+                                .toDownloadedVideoInfo(videoPath = path)
+                                .copy(videoTitle = path.getFileName())
+                        )
+                    }
+                    listOf(path)
                 }
-                listOf(path)
             }
     }
 

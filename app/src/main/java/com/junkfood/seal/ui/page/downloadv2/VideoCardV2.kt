@@ -368,7 +368,11 @@ private fun VideoInfoLabel(modifier: Modifier = Modifier, duration: Int, fileSiz
         color = LabelContainerColor,
         shape = MaterialTheme.shapes.extraSmall,
     ) {
-        val fileSizeText = fileSizeApprox.toFileSizeText()
+        // The queue row always carries an estimate (no exact filesize survives into ViewState),
+        // so it keeps the tilde like the format sheet rows.
+        val fileSizeText =
+            if (fileSizeApprox > 0) "~" + fileSizeApprox.toFileSizeText()
+            else fileSizeApprox.toFileSizeText()
         val durationText = duration.toDurationText()
         Text(
             modifier = Modifier.padding(horizontal = 4.dp),
