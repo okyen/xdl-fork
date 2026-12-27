@@ -69,7 +69,7 @@
     <string name="print_details_desc">下載時顯示詳細資訊</string>
     <string name="create_thumbnail">另存縮圖</string>
     <string name="settings_before_download_desc">下載前配置偏好設定</string>
-    <string name="settings_before_download">下載前配置</string>
+    <string name="settings_before_download">下載選項</string>
     <string name="settings_before_download_text">調整本次下載的配置</string>
     <string name="yt_dlp_docs">Yt-dlp 使用參考</string>
     <string name="edit_template_desc">應用程式將自動加入輸出路徑和 URL。</string>

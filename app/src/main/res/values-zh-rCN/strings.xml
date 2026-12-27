@@ -69,7 +69,7 @@
     <string name="on">开启</string>
     <string name="off">关闭</string>
     <string name="cancel">取消</string>
-    <string name="settings_before_download">下载前设置</string>
+    <string name="settings_before_download">下载选项</string>
     <string name="settings_before_download_desc">在开始下载前确认下载设置</string>
     <string name="error_copied">错误报告已复制到剪贴板</string>
     <string name="thumbnail">缩略图</string>
