@@ -24,6 +24,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
@@ -224,6 +225,8 @@ object UpdateUtil {
             }
         }
 
+    private val downloadInFlight = java.util.concurrent.atomic.AtomicBoolean(false)
+
     suspend fun downloadApk(
         context: Context = App.context,
         release: Release,
@@ -247,15 +250,25 @@ object UpdateUtil {
             if (tag.isEmpty()) return@withContext emptyFlow()
             val targetUrl =
                 "https://github.com/$OWNER/$REPO/releases/download/$tag/$FORK_ASSET_NAME"
-            val request = Request.Builder().url(targetUrl).build()
-            try {
-                val response = client.newCall(request).execute()
-                val responseBody = response.body
-                return@withContext responseBody.downloadFileWithProgress(context.getLatestApk())
-            } catch (e: Exception) {
-                e.printStackTrace()
+            // The request is issued when the flow is collected rather than when it is built, so the
+            // lock below covers the whole fetch. Every caller writes the same latest.apk and every
+            // Finished emission fires an install intent, so a second tap used to mean a second full
+            // download of the same 46 MB and a second installer stacked on the first.
+            flow {
+                if (!downloadInFlight.compareAndSet(false, true)) {
+                    Log.d(TAG, "update download already in flight, ignoring this one")
+                    DiagLog.record("ota", "duplicate update download ignored")
+                    return@flow
+                }
+                try {
+                    val request = Request.Builder().url(targetUrl).build()
+                    val response = client.newCall(request).execute()
+                    val responseBody = response.body
+                    emitAll(responseBody.downloadFileWithProgress(context.getLatestApk()))
+                } finally {
+                    downloadInFlight.set(false)
+                }
             }
-            emptyFlow()
         }
 
     private fun ResponseBody.downloadFileWithProgress(saveFile: File): Flow<DownloadStatus> =

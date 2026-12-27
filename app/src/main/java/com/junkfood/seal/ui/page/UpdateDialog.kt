@@ -45,6 +45,10 @@ fun UpdateDialog(onDismissRequest: () -> Unit, release: UpdateUtil.Release) {
         onDismissRequest = onDismissRequest,
         title = release.name.toString(),
         onConfirmUpdate = {
+            // Set before launching, not by the first emission: that one only arrives after a
+            // full round trip to GitHub, and until then the button still reads 更新 and stays
+            // clickable, so every tap in the window started its own download.
+            currentDownloadStatus = UpdateUtil.DownloadStatus.Progress(0)
             scope.launch(Dispatchers.IO) {
                 runCatching {
                         UpdateUtil.downloadApk(release = release).collect { downloadStatus ->
