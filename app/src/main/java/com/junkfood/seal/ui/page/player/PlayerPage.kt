@@ -44,7 +44,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -180,6 +179,10 @@ private fun VideoSurface(uri: Uri, onFailed: () -> Unit) {
 
     var playerViewRef by remember { mutableStateOf<PlayerView?>(null) }
     var hud by remember { mutableStateOf<Hud?>(null) }
+    // While the controller is up, its buttons / tap-to-hide / time bar are View-side: a Compose
+    // overlay whose pointerInput is merely hit-tested takes over the whole event stream and the
+    // AndroidView below receives nothing, consumed or not — so the gesture layer unmounts.
+    var controllerVisible by remember { mutableStateOf(false) }
     val window = (context as? Activity)?.window
     val audioManager = remember(context) { context.getSystemService(AudioManager::class.java) }
     // PlayerView reports the system default as -1, which cannot be read back as a fraction, so
@@ -190,29 +193,23 @@ private fun VideoSurface(uri: Uri, onFailed: () -> Unit) {
     // Hand the window brightness back to the system when the player leaves.
     DisposableEffect(window) { onDispose { applyBrightness(window, -1f) } }
 
-    // The overlay and the PlayerView fill the same box, so the time bar's window position can be
-    // compared against gesture coordinates without any further conversion.
-    val overTimeBar =
-        remember {
-            { p: Offset ->
-                val pv = playerViewRef
-                val bar = pv?.findViewById<View>(androidx.media3.ui.R.id.exo_progress)
-                if (pv == null || bar == null || !bar.isShown) false
-                else {
-                    val pvLoc = IntArray(2).also { pv.getLocationInWindow(it) }
-                    val barLoc = IntArray(2).also { bar.getLocationInWindow(it) }
-                    val left = barLoc[0] - pvLoc[0] - 24
-                    val top = barLoc[1] - pvLoc[1] - 40
-                    p.x >= left && p.x <= left + bar.width + 48 && p.y >= top &&
-                        p.y <= top + bar.height + 80
-                }
-            }
-        }
-
     Box(modifier = Modifier.fillMaxSize()) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
-            factory = { ctx -> PlayerView(ctx).apply { useController = true }.also { playerViewRef = it } },
+            factory = { ctx ->
+                PlayerView(ctx)
+                    .apply {
+                        useController = true
+                        setControllerVisibilityListener(
+                            object : PlayerView.ControllerVisibilityListener {
+                                override fun onVisibilityChanged(visibility: Int) {
+                                    controllerVisible = visibility == View.VISIBLE
+                                }
+                            },
+                        )
+                    }
+                    .also { playerViewRef = it }
+            },
             update = { it.player = player },
             onRelease = {
                 it.player = null
@@ -220,75 +217,76 @@ private fun VideoSurface(uri: Uri, onFailed: () -> Unit) {
             },
         )
 
-        // The bottom strip is left free so PlayerView's own time bar still gets its drags:
-        // DefaultTimeBar consumes ACTION_DOWN inside its bounds.
-        Box(
-            modifier =
-                Modifier.fillMaxWidth()
-                    .fillMaxHeight()
-                    .padding(bottom = 88.dp)
-                    .videoGestures(
-                        skip = overTimeBar,
-                        onStart = {
-                            gestureBase.brightness = brightness.floatValue
-                            gestureBase.volume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
-                        },
-                        onDrag = { kind, verticalOffset, horizontalDelta, width ->
-                            when (kind) {
-                                DragKind.BRIGHTNESS -> {
-                                    val next = (gestureBase.brightness + verticalOffset).coerceIn(0.02f, 1f)
-                                    brightness.floatValue = next
-                                    applyBrightness(window, next)
-                                    hud = Hud(Icons.Outlined.BrightnessHigh, "${(next * 100).roundToInt()}%")
-                                }
-                                DragKind.VOLUME -> {
-                                    val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-                                    val target =
-                                        (gestureBase.volume + (verticalOffset * max).roundToInt())
-                                            .coerceIn(0, max)
-                                    if (target != audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)) {
-                                        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
+        if (!controllerVisible) {
+            Box(
+                modifier =
+                    Modifier.fillMaxSize()
+                        .videoGestures(
+                            onStart = {
+                                gestureBase.brightness = brightness.floatValue
+                                gestureBase.volume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+                            },
+                            onDrag = { kind, verticalOffset, horizontalDelta, width ->
+                                when (kind) {
+                                    DragKind.BRIGHTNESS -> {
+                                        val next = (gestureBase.brightness + verticalOffset).coerceIn(0.02f, 1f)
+                                        brightness.floatValue = next
+                                        applyBrightness(window, next)
+                                        hud = Hud(Icons.Outlined.BrightnessHigh, "${(next * 100).roundToInt()}%")
                                     }
-                                    hud =
-                                        Hud(
-                                            Icons.Outlined.VolumeUp,
-                                            "${(target.toFloat() / max * 100).roundToInt()}%",
-                                        )
+                                    DragKind.VOLUME -> {
+                                        val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                                        val target =
+                                            (gestureBase.volume + (verticalOffset * max).roundToInt())
+                                                .coerceIn(0, max)
+                                        if (target != audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)) {
+                                            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
+                                        }
+                                        hud =
+                                            Hud(
+                                                Icons.Outlined.VolumeUp,
+                                                "${(target.toFloat() / max * 100).roundToInt()}%",
+                                            )
+                                    }
+                                    DragKind.SEEK -> {
+                                        val seconds = horizontalDelta / width * SEEK_FULL_WIDTH_SECONDS
+                                        hud =
+                                            Hud(
+                                                Icons.Outlined.FastForward,
+                                                "${if (seconds >= 0) "+" else "-"}${
+                                                    abs(seconds).toInt().toDurationText()
+                                                }",
+                                            )
+                                    }
                                 }
-                                DragKind.SEEK -> {
-                                    val seconds = horizontalDelta / width * SEEK_FULL_WIDTH_SECONDS
-                                    hud =
-                                        Hud(
-                                            Icons.Outlined.FastForward,
-                                            "${if (seconds >= 0) "+" else "-"}${
-                                                abs(seconds).toInt().toDurationText()
-                                            }",
-                                        )
-                                }
-                            }
-                        },
-                        onSeekEnd = { dx, width ->
-                            val delta = dx / width * SEEK_FULL_WIDTH_SECONDS
-                            val duration = player.duration.takeIf { it > 0L } ?: Long.MAX_VALUE
-                            player.seekTo((player.currentPosition + (delta * 1000).toLong()).coerceIn(0L, duration))
-                            hud = null
-                        },
-                        onIdle = { hud = null },
-                    ),
-            contentAlignment = Alignment.Center,
-        ) {
-            hud?.let {
-                Surface(
-                    color = Color.Black.copy(alpha = 0.65f),
-                    shape = RoundedCornerShape(10.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                            },
+                            onSeekEnd = { dx, width ->
+                                val delta = dx / width * SEEK_FULL_WIDTH_SECONDS
+                                val duration = player.duration.takeIf { it > 0L } ?: Long.MAX_VALUE
+                                player.seekTo((player.currentPosition + (delta * 1000).toLong()).coerceIn(0L, duration))
+                                hud = null
+                            },
+                            onIdle = { hud = null },
+                            onTap = {
+                                if (controllerVisible) playerViewRef?.hideController()
+                                else playerViewRef?.showController()
+                            },
+                        ),
+                contentAlignment = Alignment.Center,
+            ) {
+                hud?.let {
+                    Surface(
+                        color = Color.Black.copy(alpha = 0.65f),
+                        shape = RoundedCornerShape(10.dp),
                     ) {
-                        Icon(it.icon, contentDescription = null, tint = Color.White)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(it.text, color = Color.White, style = MaterialTheme.typography.titleMedium)
+                        Row(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(it.icon, contentDescription = null, tint = Color.White)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(it.text, color = Color.White, style = MaterialTheme.typography.titleMedium)
+                        }
                     }
                 }
             }
@@ -328,24 +326,21 @@ private fun applyBrightness(window: Window?, value: Float) {
 /**
  * Brightness in the left third, seek in the middle third, volume in the right third. The zone is
  * chosen from where the finger lands, not from which way it moves, so one gesture cannot flip
- * between adjusting brightness and scrubbing. Only drags are consumed: a gesture that never
- * crosses the touch slop leaves the events untouched so PlayerView's own tap-to-toggle-controller
- * keeps working.
+ * between adjusting brightness and scrubbing. Only drags are consumed: a plain tap stays
+ * unconsumed so [onTap] can toggle the controller, and a gesture that never crosses the touch
+ * slop leaves the events untouched.
  */
 private fun Modifier.videoGestures(
-    skip: (Offset) -> Boolean,
     onStart: (DragKind) -> Unit,
     onDrag: (kind: DragKind, verticalOffset: Float, horizontalDeltaPx: Float, width: Int) -> Unit,
     onSeekEnd: (dx: Float, width: Int) -> Unit,
     onIdle: () -> Unit,
+    onTap: () -> Unit,
 ): Modifier =
     pointerInput(Unit) {
         val slop = viewConfiguration.touchSlop
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
-            // While the controller is up its time bar owns this strip; taking the drag would
-            // turn a scrub into a relative seek.
-            if (skip(down.position)) return@awaitEachGesture
             var kind: DragKind? = null
             var totalX = 0f
             var totalY = 0f
@@ -377,7 +372,10 @@ private fun Modifier.videoGestures(
             }
             when (kind) {
                 DragKind.SEEK -> onSeekEnd(totalX, size.width)
-                else -> onIdle()
+                else -> {
+                    onIdle()
+                    if (kind == null) onTap()
+                }
             }
         }
     }
