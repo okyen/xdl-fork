@@ -8,6 +8,7 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
 import android.util.Log
+import android.view.LayoutInflater
 import android.view.View
 import android.view.Window
 import androidx.annotation.OptIn
@@ -197,7 +198,8 @@ private fun VideoSurface(uri: Uri, onFailed: () -> Unit) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { ctx ->
-                PlayerView(ctx)
+                (LayoutInflater.from(ctx).inflate(R.layout.seal_player_view, null, false)
+                        as PlayerView)
                     .apply {
                         useController = true
                         setControllerVisibilityListener(

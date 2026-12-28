@@ -1,6 +1,7 @@
 package com.junkfood.seal.ui.page.videolist
 
 import android.net.Uri
+import android.view.LayoutInflater
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -306,7 +307,11 @@ private fun GalleryVideoPage(path: String, active: Boolean) {
                 DisposableEffect(player) { onDispose { player.release() } }
                 AndroidView(
                     modifier = Modifier.fillMaxSize(),
-                    factory = { ctx -> PlayerView(ctx).apply { useController = true } },
+                    factory = { ctx ->
+                        (LayoutInflater.from(ctx).inflate(R.layout.seal_player_view, null, false)
+                                as PlayerView)
+                            .apply { useController = true }
+                    },
                     update = { it.player = player },
                     onRelease = { it.player = null },
                 )
