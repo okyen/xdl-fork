@@ -15,7 +15,6 @@ import androidx.annotation.OptIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -47,6 +46,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -261,11 +262,13 @@ private fun VideoSurface(uri: Uri, onFailed: () -> Unit) {
                 modifier =
                     Modifier.fillMaxWidth()
                         .fillMaxHeight(0.82f)
-                        .pointerInput(Unit) {
-                            detectTapGestures(
-                                onDoubleTap = { offset -> onDoubleTapSeek(offset.x, size.width) },
-                            )
-                        },
+                        .tapCounter(
+                            // A single tap while the controller is up must hide it again (stock
+                            // behavior); the overlay sits on top of PlayerView, so without this
+                            // the tap would be swallowed and the bar would stick until timeout.
+                            onTap = { playerViewRef?.hideController() },
+                            onDoubleTap = { x, width -> onDoubleTapSeek(x, width) },
+                        ),
             )
         } else {
             Box(
@@ -318,18 +321,16 @@ private fun VideoSurface(uri: Uri, onFailed: () -> Unit) {
                             },
                             onIdle = { hud = null },
                         )
-                        .pointerInput(Unit) {
-                            // Drags are consumed by videoGestures above, so this detector only
-                            // ever sees taps; single shows the controller, double seeks by zone
+                        .tapCounter(
+                            // Taps reach this counter unconsumed (videoGestures only consumes
+                            // drags): single shows/hides the controller, double seeks by zone
                             // (left back / right forward) or pauses in the middle.
-                            detectTapGestures(
-                                onDoubleTap = { offset -> onDoubleTapSeek(offset.x, size.width) },
-                                onTap = {
-                                    if (controllerVisible) playerViewRef?.hideController()
-                                    else playerViewRef?.showController()
-                                },
-                            )
-                        },
+                            onTap = {
+                                if (controllerVisible) playerViewRef?.hideController()
+                                else playerViewRef?.showController()
+                            },
+                            onDoubleTap = { x, width -> onDoubleTapSeek(x, width) },
+                        ),
                 contentAlignment = Alignment.Center,
             ) {
                 hud?.let {
@@ -347,41 +348,44 @@ private fun VideoSurface(uri: Uri, onFailed: () -> Unit) {
                         }
                     }
                 }
-                seekHud?.let { side ->
-                    Surface(
-                        color = Color.Black.copy(alpha = 0.65f),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier =
-                            Modifier.align(if (side.forward) Alignment.CenterEnd else Alignment.CenterStart)
-                                .padding(horizontal = 40.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            if (!side.forward) {
-                                Icon(
-                                    Icons.Outlined.FastRewind,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                            }
-                            Text(
-                                text =
-                                    (if (side.forward) "+" else "-") + "${SEEK_INCREMENT_MS / 1000}s",
-                                color = Color.White,
-                                style = MaterialTheme.typography.titleMedium,
-                            )
-                            if (side.forward) {
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Icon(
-                                    Icons.Outlined.FastForward,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                )
-                            }
-                        }
+            }
+        }
+
+        // The seek badge lives outside the controller branch: it must render whether the
+        // controller is up (slim overlay path) or hidden (full gesture path), or a double-tap
+        // seek made while the controller was visible would move the video with no feedback.
+        seekHud?.let { side ->
+            Surface(
+                color = Color.Black.copy(alpha = 0.65f),
+                shape = RoundedCornerShape(10.dp),
+                modifier =
+                    Modifier.align(if (side.forward) Alignment.CenterEnd else Alignment.CenterStart)
+                        .padding(horizontal = 40.dp),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (!side.forward) {
+                        Icon(
+                            Icons.Outlined.FastRewind,
+                            contentDescription = null,
+                            tint = Color.White,
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                    }
+                    Text(
+                        text = (if (side.forward) "+" else "-") + "${SEEK_INCREMENT_MS / 1000}s",
+                        color = Color.White,
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    if (side.forward) {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Icon(
+                            Icons.Outlined.FastForward,
+                            contentDescription = null,
+                            tint = Color.White,
+                        )
                     }
                 }
             }
@@ -409,6 +413,14 @@ private class Hud(val icon: androidx.compose.ui.graphics.vector.ImageVector, val
 /** Side badge for a double-tap seek: which half of the screen was tapped and which way it goes. */
 private class SeekHud(val forward: Boolean)
 
+/**
+ * Window in which a second tap still counts as a double tap. Deliberately wider than the system
+ * ~300ms: a human "double" tap routinely lands 300-500ms after the first, and every tap outside
+ * this window used to degrade into single-tap-shows-controller, which is why the seek badge so
+ * often failed to appear.
+ */
+private const val DOUBLE_TAP_WINDOW_MS = 450L
+
 /** Values captured when a drag begins, so each move event is measured from the same baseline. */
 private class GestureBase(var brightness: Float = DEFAULT_BRIGHTNESS, var volume: Int = 0)
 
@@ -420,6 +432,64 @@ private fun applyBrightness(window: Window?, value: Float) {
     params.screenBrightness = value
     window.attributes = params
 }
+
+/**
+ * Brightness in the left third, seek in the middle third, volume in the right third. The zone is
+ * chosen from where the finger lands, not from which way it moves, so one gesture cannot flip
+ * between adjusting brightness and scrubbing. Only drags are consumed here: taps stay unconsumed
+ * for the tap counter layered after this modifier, which decides single (controller) vs double
+ * (zone seek/pause) with the wider [DOUBLE_TAP_WINDOW_MS] instead of the system 300ms.
+ */
+private fun Modifier.tapCounter(
+    onTap: () -> Unit,
+    onDoubleTap: (x: Float, width: Int) -> Unit,
+): Modifier =
+    pointerInput(Unit) {
+        val slop = viewConfiguration.touchSlop
+        awaitEachGesture {
+            val first = awaitFirstDown(requireUnconsumed = false)
+            var firstUpRealtime = 0L
+            var moved = false
+            while (true) {
+                val event = awaitPointerEvent()
+                val change = event.changes.firstOrNull { it.id == first.id } ?: break
+                if (abs(change.position.x - first.position.x) > slop ||
+                    abs(change.position.y - first.position.y) > slop
+                ) {
+                    moved = true
+                }
+                if (!change.pressed) {
+                    firstUpRealtime = System.currentTimeMillis()
+                    break
+                }
+            }
+            if (moved || firstUpRealtime == 0L) return@awaitEachGesture
+
+            // Any second tap within the window makes it a double; otherwise it was a lone tap.
+            // onDoubleTap fires BEFORE onTap would, and the lone-tap path deliberately waits out
+            // the full window first — showing the controller 450ms late is invisible, but eating
+            // the second half of a slow double-tap was not.
+            var second: PointerInputChange? = null
+            while (true) {
+                val remaining = DOUBLE_TAP_WINDOW_MS - (System.currentTimeMillis() - firstUpRealtime)
+                if (remaining <= 0L) break
+                val event = withTimeoutOrNull(remaining) { awaitPointerEvent() } ?: break
+                val down = event.changes.firstOrNull { it.changedToDown() }
+                if (down != null) {
+                    second = down
+                    break
+                }
+            }
+            if (second != null) {
+                onDoubleTap(second.position.x, size.width)
+                // Consume the rest of the second tap so its up-event cannot register anywhere.
+                while (currentEvent.changes.any { it.pressed }) {
+                    awaitPointerEvent().changes.forEach { it.consume() }
+                }
+            } else {
+                onTap()
+            }        }
+    }
 
 /**
  * Brightness in the left third, seek in the middle third, volume in the right third. The zone is
