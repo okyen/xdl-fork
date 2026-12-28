@@ -3,7 +3,9 @@
      video, which covers the content on a phone. Mainstream players (YouTube, Bilibili) keep the
      center clear and anchor everything to the bottom bar, so this layout moves play/pause and
      the +-10s buttons there and drops the center cluster entirely. IDs are media3's own; the
-     library finds them by id and wires icons, click listeners and seek increments itself. -->
+     library finds them by id and wires icons, click listeners and seek increments itself.
+     Settings (and the dormant fullscreen button) sit top-right in exo_top_controls, which the
+     layout manager fades together with the rest of the chrome. -->
 <merge xmlns:android="http://schemas.android.com/apk/res/android">
 
   <View android:id="@id/exo_controls_background"
@@ -28,20 +30,30 @@
         android:layoutDirection="ltr">
 
       <TextView android:id="@id/exo_position"
-          style="@style/ExoStyledControls.TimeText.Position"/>
+          style="@style/ExoStyledControls.TimeText.Position"
+          android:paddingLeft="0dp"
+          android:paddingRight="0dp"/>
 
+      <!-- Literal "/" instead of the stock "·", with the base style's 4dp side padding zeroed
+           so the format reads 00:00/00:00 tightly; media3 only writes the position and duration
+           texts, so this separator keeps whatever text the layout gives it. -->
       <TextView
-          style="@style/ExoStyledControls.TimeText.Separator"/>
+          style="@style/ExoStyledControls.TimeText.Separator"
+          android:paddingLeft="0dp"
+          android:paddingRight="0dp"
+          android:text="/"/>
 
       <TextView android:id="@id/exo_duration"
-          style="@style/ExoStyledControls.TimeText.Duration"/>
+          style="@style/ExoStyledControls.TimeText.Duration"
+          android:paddingLeft="0dp"
+          android:paddingRight="0dp"/>
 
     </LinearLayout>
 
     <LinearLayout android:id="@id/exo_basic_controls"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_gravity="center_vertical|end"
+        android:layout_gravity="center"
         android:layoutDirection="ltr">
 
       <ImageButton android:id="@id/exo_rew"
@@ -53,15 +65,25 @@
       <ImageButton android:id="@id/exo_ffwd"
           style="@style/ExoStyledControls.Button.Bottom"/>
 
-      <ImageButton android:id="@id/exo_settings"
-          style="@style/ExoStyledControls.Button.Bottom.Settings"/>
-
-      <ImageButton android:id="@id/exo_fullscreen"
-          style="@style/ExoStyledControls.Button.Bottom.FullScreen"/>
-
     </LinearLayout>
 
   </FrameLayout>
+
+  <LinearLayout android:id="@id/exo_top_controls"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:layout_gravity="top|end"
+      android:layout_marginTop="40dp"
+      android:background="@android:color/transparent"
+      android:layoutDirection="ltr">
+
+    <ImageButton android:id="@id/exo_settings"
+        style="@style/ExoStyledControls.Button.Bottom.Settings"/>
+
+    <ImageButton android:id="@id/exo_fullscreen"
+        style="@style/ExoStyledControls.Button.Bottom.FullScreen"/>
+
+  </LinearLayout>
 
   <View android:id="@id/exo_progress_placeholder"
       android:layout_width="match_parent"

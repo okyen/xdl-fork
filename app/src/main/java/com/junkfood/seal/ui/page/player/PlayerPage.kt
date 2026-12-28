@@ -45,6 +45,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.changedToDown
@@ -73,6 +74,17 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 private const val TAG = "PlayerPage"
+
+/** True when a tap at [pos] (in the container's coords) landed inside [view]. */
+private fun isInside(container: View, view: View, pos: Offset): Boolean {
+    val loc = IntArray(2)
+    view.getLocationInWindow(loc)
+    val containerLoc = IntArray(2)
+    container.getLocationInWindow(containerLoc)
+    val left = (loc[0] - containerLoc[0]).toFloat()
+    val top = (loc[1] - containerLoc[1]).toFloat()
+    return pos.x >= left && pos.x <= left + view.width && pos.y >= top && pos.y <= top + view.height
+}
 
 /** Symmetric seek step for the controller buttons; media3's default is an odd 5s back / 15s fwd. */
 internal const val SEEK_INCREMENT_MS = 10_000L
@@ -266,7 +278,20 @@ private fun VideoSurface(uri: Uri, onFailed: () -> Unit) {
                             // A single tap while the controller is up must hide it again (stock
                             // behavior); the overlay sits on top of PlayerView, so without this
                             // the tap would be swallowed and the bar would stick until timeout.
-                            onTap = { playerViewRef?.hideController() },
+                            // The relocated top-right settings button also lives under this
+                            // overlay — its tap must be forwarded or the gear goes dead.
+                            onTap = { pos ->
+                                val settings = playerViewRef?.findViewById<View>(androidx.media3.ui.R.id.exo_settings)
+                                val container = playerViewRef
+                                if (settings != null && container != null && pos != null &&
+                                        isInside(container, settings, pos)) {
+                                    // The View-side gear cannot receive the tap itself (the
+                                    // overlay takes the whole stream), so replay its click here.
+                                    settings.performClick()
+                                } else {
+                                    playerViewRef?.hideController()
+                                }
+                            },
                             onDoubleTap = { x, width -> onDoubleTapSeek(x, width) },
                         ),
             )
@@ -441,7 +466,7 @@ private fun applyBrightness(window: Window?, value: Float) {
  * (zone seek/pause) with the wider [DOUBLE_TAP_WINDOW_MS] instead of the system 300ms.
  */
 private fun Modifier.tapCounter(
-    onTap: () -> Unit,
+    onTap: (Offset?) -> Unit,
     onDoubleTap: (x: Float, width: Int) -> Unit,
 ): Modifier =
     pointerInput(Unit) {
@@ -487,7 +512,7 @@ private fun Modifier.tapCounter(
                     awaitPointerEvent().changes.forEach { it.consume() }
                 }
             } else {
-                onTap()
+                onTap(first.position)
             }        }
     }
 
