@@ -29,6 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BrightnessHigh
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.FastForward
+import androidx.compose.material.icons.outlined.FastRewind
 import androidx.compose.material.icons.outlined.VolumeUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -67,6 +68,7 @@ import java.io.File
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 private const val TAG = "PlayerPage"
@@ -200,6 +202,30 @@ private fun VideoSurface(uri: Uri, onFailed: () -> Unit) {
     // Hand the window brightness back to the system when the player leaves.
     DisposableEffect(window) { onDispose { applyBrightness(window, -1f) } }
 
+    // Double-tap zones: left third = -10s, right third = +10s, middle = pause/play. A side seek
+    // flashes a badge on that side; the middle stays quiet like YouTube's.
+    var seekHud by remember { mutableStateOf<SeekHud?>(null) }
+    val onDoubleTapSeek: (Float, Int) -> Unit = { x, width ->
+        when {
+            x < width / 3f -> {
+                player.seekTo((player.currentPosition - SEEK_INCREMENT_MS).coerceAtLeast(0L))
+                seekHud = SeekHud(false)
+            }
+            x > width * 2f / 3f -> {
+                val duration = player.duration.takeIf { it > 0L } ?: Long.MAX_VALUE
+                player.seekTo((player.currentPosition + SEEK_INCREMENT_MS).coerceAtMost(duration))
+                seekHud = SeekHud(true)
+            }
+            else -> player.playPause()
+        }
+    }
+    LaunchedEffect(seekHud) {
+        if (seekHud != null) {
+            delay(700)
+            seekHud = null
+        }
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
@@ -227,7 +253,7 @@ private fun VideoSurface(uri: Uri, onFailed: () -> Unit) {
 
         // When the controller is up, the full gesture layer must stay unmounted (a hit-tested
         // Compose layer takes over the whole stream and the View-side buttons/time bar go dead),
-        // but double-tap-to-pause should still work everywhere: a slim overlay above the bottom
+        // but double-tap seek/pause should still work everywhere: a slim overlay above the bottom
         // bar — where no controller button lives — keeps the double-tap alive without eating any
         // event the PlayerView needs.
         if (controllerVisible) {
@@ -236,7 +262,9 @@ private fun VideoSurface(uri: Uri, onFailed: () -> Unit) {
                     Modifier.fillMaxWidth()
                         .fillMaxHeight(0.82f)
                         .pointerInput(Unit) {
-                            detectTapGestures(onDoubleTap = { player.playPause() })
+                            detectTapGestures(
+                                onDoubleTap = { offset -> onDoubleTapSeek(offset.x, size.width) },
+                            )
                         },
             )
         } else {
@@ -292,9 +320,10 @@ private fun VideoSurface(uri: Uri, onFailed: () -> Unit) {
                         )
                         .pointerInput(Unit) {
                             // Drags are consumed by videoGestures above, so this detector only
-                            // ever sees taps; single shows the controller, double toggles pause.
+                            // ever sees taps; single shows the controller, double seeks by zone
+                            // (left back / right forward) or pauses in the middle.
                             detectTapGestures(
-                                onDoubleTap = { player.playPause() },
+                                onDoubleTap = { offset -> onDoubleTapSeek(offset.x, size.width) },
                                 onTap = {
                                     if (controllerVisible) playerViewRef?.hideController()
                                     else playerViewRef?.showController()
@@ -315,6 +344,43 @@ private fun VideoSurface(uri: Uri, onFailed: () -> Unit) {
                             Icon(it.icon, contentDescription = null, tint = Color.White)
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(it.text, color = Color.White, style = MaterialTheme.typography.titleMedium)
+                        }
+                    }
+                }
+                seekHud?.let { side ->
+                    Surface(
+                        color = Color.Black.copy(alpha = 0.65f),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier =
+                            Modifier.align(if (side.forward) Alignment.CenterEnd else Alignment.CenterStart)
+                                .padding(horizontal = 40.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (!side.forward) {
+                                Icon(
+                                    Icons.Outlined.FastRewind,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                            }
+                            Text(
+                                text =
+                                    (if (side.forward) "+" else "-") + "${SEEK_INCREMENT_MS / 1000}s",
+                                color = Color.White,
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                            if (side.forward) {
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Icon(
+                                    Icons.Outlined.FastForward,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                )
+                            }
                         }
                     }
                 }
@@ -339,6 +405,9 @@ private fun dragKindFor(downX: Float, width: Int): DragKind =
     }
 
 private class Hud(val icon: androidx.compose.ui.graphics.vector.ImageVector, val text: String)
+
+/** Side badge for a double-tap seek: which half of the screen was tapped and which way it goes. */
+private class SeekHud(val forward: Boolean)
 
 /** Values captured when a drag begins, so each move event is measured from the same baseline. */
 private class GestureBase(var brightness: Float = DEFAULT_BRIGHTNESS, var volume: Int = 0)
