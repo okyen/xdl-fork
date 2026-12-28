@@ -15,6 +15,7 @@ import androidx.annotation.OptIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -69,6 +70,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 private const val TAG = "PlayerPage"
+
+/** Symmetric seek step for the controller buttons; media3's default is an odd 5s back / 15s fwd. */
+internal const val SEEK_INCREMENT_MS = 10_000L
 
 /** Window default is -1 and cannot be read back as a fraction, so the first drag starts here. */
 private const val DEFAULT_BRIGHTNESS = 0.5f
@@ -141,6 +145,8 @@ private fun VideoSurface(uri: Uri, onFailed: () -> Unit) {
     val player =
         remember(uri) {
             ExoPlayer.Builder(context)
+                .setSeekBackIncrementMs(SEEK_INCREMENT_MS)
+                .setSeekForwardIncrementMs(SEEK_INCREMENT_MS)
                 .build()
                 .apply {
                     setMediaItem(MediaItem.fromUri(uri))
@@ -219,7 +225,21 @@ private fun VideoSurface(uri: Uri, onFailed: () -> Unit) {
             },
         )
 
-        if (!controllerVisible) {
+        // When the controller is up, the full gesture layer must stay unmounted (a hit-tested
+        // Compose layer takes over the whole stream and the View-side buttons/time bar go dead),
+        // but double-tap-to-pause should still work everywhere: a slim overlay above the bottom
+        // bar — where no controller button lives — keeps the double-tap alive without eating any
+        // event the PlayerView needs.
+        if (controllerVisible) {
+            Box(
+                modifier =
+                    Modifier.fillMaxWidth()
+                        .fillMaxHeight(0.82f)
+                        .pointerInput(Unit) {
+                            detectTapGestures(onDoubleTap = { player.playPause() })
+                        },
+            )
+        } else {
             Box(
                 modifier =
                     Modifier.fillMaxSize()
@@ -269,11 +289,18 @@ private fun VideoSurface(uri: Uri, onFailed: () -> Unit) {
                                 hud = null
                             },
                             onIdle = { hud = null },
-                            onTap = {
-                                if (controllerVisible) playerViewRef?.hideController()
-                                else playerViewRef?.showController()
-                            },
-                        ),
+                        )
+                        .pointerInput(Unit) {
+                            // Drags are consumed by videoGestures above, so this detector only
+                            // ever sees taps; single shows the controller, double toggles pause.
+                            detectTapGestures(
+                                onDoubleTap = { player.playPause() },
+                                onTap = {
+                                    if (controllerVisible) playerViewRef?.hideController()
+                                    else playerViewRef?.showController()
+                                },
+                            )
+                        },
                 contentAlignment = Alignment.Center,
             ) {
                 hud?.let {
@@ -328,16 +355,15 @@ private fun applyBrightness(window: Window?, value: Float) {
 /**
  * Brightness in the left third, seek in the middle third, volume in the right third. The zone is
  * chosen from where the finger lands, not from which way it moves, so one gesture cannot flip
- * between adjusting brightness and scrubbing. Only drags are consumed: a plain tap stays
- * unconsumed so [onTap] can toggle the controller, and a gesture that never crosses the touch
- * slop leaves the events untouched.
+ * between adjusting brightness and scrubbing. Only drags are consumed here: taps stay unconsumed
+ * for the tap detector layered after this modifier, which tells single tap (show the controller)
+ * from double tap (toggle playback) by timing.
  */
 private fun Modifier.videoGestures(
     onStart: (DragKind) -> Unit,
     onDrag: (kind: DragKind, verticalOffset: Float, horizontalDeltaPx: Float, width: Int) -> Unit,
     onSeekEnd: (dx: Float, width: Int) -> Unit,
     onIdle: () -> Unit,
-    onTap: () -> Unit,
 ): Modifier =
     pointerInput(Unit) {
         val slop = viewConfiguration.touchSlop
@@ -374,10 +400,7 @@ private fun Modifier.videoGestures(
             }
             when (kind) {
                 DragKind.SEEK -> onSeekEnd(totalX, size.width)
-                else -> {
-                    onIdle()
-                    if (kind == null) onTap()
-                }
+                else -> onIdle()
             }
         }
     }
@@ -387,6 +410,10 @@ internal fun openExternally(context: Context, path: String) =
     FileUtil.openFile(path = path) {
         context.makeToast(R.string.file_unavailable)
     }
+
+private fun ExoPlayer.playPause() {
+    if (isPlaying) pause() else play()
+}
 
 internal fun playableUriFor(path: String): Uri? =
     if (path.startsWith("content://")) Uri.parse(path)

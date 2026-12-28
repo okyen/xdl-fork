@@ -54,6 +54,7 @@ import androidx.media3.ui.PlayerView
 import com.junkfood.seal.R
 import com.junkfood.seal.database.objects.DownloadedVideoInfo
 import com.junkfood.seal.ui.common.AsyncImageImpl
+import com.junkfood.seal.ui.page.player.SEEK_INCREMENT_MS
 import com.junkfood.seal.ui.page.player.hasUndecodableVideoTrack
 import com.junkfood.seal.ui.page.player.openExternally
 import com.junkfood.seal.ui.page.player.playableUriFor
@@ -298,11 +299,15 @@ private fun GalleryVideoPage(path: String, active: Boolean) {
             if (active) {
                 val player =
                     remember(uri) {
-                        ExoPlayer.Builder(context).build().apply {
-                            setMediaItem(MediaItem.fromUri(uri!!))
-                            prepare()
-                            playWhenReady = true
-                        }
+                        ExoPlayer.Builder(context)
+                            .setSeekBackIncrementMs(SEEK_INCREMENT_MS)
+                            .setSeekForwardIncrementMs(SEEK_INCREMENT_MS)
+                            .build()
+                            .apply {
+                                setMediaItem(MediaItem.fromUri(uri!!))
+                                prepare()
+                                playWhenReady = true
+                            }
                     }
                 DisposableEffect(player) { onDispose { player.release() } }
                 AndroidView(
