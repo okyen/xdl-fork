@@ -179,7 +179,7 @@
     <string name="template_imported">已匯入 %1$d 個範本</string>
     <string name="download_task_count">%1$d 項下載任務</string>
     <string name="recently_added">最近新增</string>
-    <string name="multiselect_item_count">%1$d 個影片，%2$d 個音訊</string>
+    <string name="multiselect_item_count">%1$d 個影片，%2$d 個音訊，%3$d 張圖片</string>
     <string name="export_to_clipboard">匯出到剪貼簿</string>
     <string name="delete_multiple_items_msg">確定要移除 %1$d 項下載記錄嗎？</string>
     <string name="sponsorblock_categories_desc">指定欲從影片檔中移除或標記的 SponsorBlock 類別</string>
