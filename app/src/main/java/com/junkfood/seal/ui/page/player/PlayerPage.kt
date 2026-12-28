@@ -383,17 +383,17 @@ private fun Modifier.videoGestures(
     }
 
 
-private fun openExternally(context: Context, path: String) =
+internal fun openExternally(context: Context, path: String) =
     FileUtil.openFile(path = path) {
         context.makeToast(R.string.file_unavailable)
     }
 
-private fun playableUriFor(path: String): Uri? =
+internal fun playableUriFor(path: String): Uri? =
     if (path.startsWith("content://")) Uri.parse(path)
     else File(path).takeIf { it.isFile && it.length() > 0L && it.canRead() }?.let(Uri::fromFile)
 
 /** True when a video track exists that this device has no decoder for, e.g. AV1 on Snapdragon 855. */
-private fun hasUndecodableVideoTrack(context: Context, uri: Uri): Boolean {
+internal fun hasUndecodableVideoTrack(context: Context, uri: Uri): Boolean {
     val extractor = MediaExtractor()
     return try {
         extractor.setDataSource(context, uri, null)

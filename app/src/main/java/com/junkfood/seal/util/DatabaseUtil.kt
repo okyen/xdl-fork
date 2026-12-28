@@ -108,6 +108,11 @@ object DatabaseUtil {
 
     suspend fun getInfoById(id: Int): DownloadedVideoInfo = dao.getInfoById(id)
 
+    suspend fun getHistoryByIds(ids: List<Int>): List<DownloadedVideoInfo> {
+        if (ids.isEmpty()) return emptyList()
+        return dao.getInfoByIds(ids)
+    }
+
     suspend fun deleteInfoById(id: Int) = dao.deleteInfoById(id)
 
     suspend fun insertTemplate(commandTemplate: CommandTemplate) =

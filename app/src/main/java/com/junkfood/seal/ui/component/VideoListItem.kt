@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.OpenInNew
@@ -53,6 +54,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.junkfood.seal.R
 import com.junkfood.seal.ui.common.AsyncImageImpl
@@ -60,6 +62,14 @@ import com.junkfood.seal.util.toDurationText
 import com.junkfood.seal.util.toFileSizeText
 
 private const val AUDIO_REGEX = "\\.(mp3|aac|opus|m4a|flac|wav)"
+
+/** What a history card represents, driving the corner icons and the play affordance. */
+enum class MediaKind {
+    AUDIO,
+    VIDEO,
+    PICTURE,
+    MIXED,
+}
 
 @Composable
 @Preview
@@ -201,6 +211,97 @@ fun MediaImage(
 // Measured against the reference app on a 360dp-wide screen: 90dp square thumbnail at 16dp,
 // 32dp avatar at 122dp, author at 170dp, 108dp row pitch, actions hidden behind the row menu.
 //
+
+/**
+ * The corner badge on a thumbnail: one type icon, two icons for a picture+video mix, plus the
+ * item count once a link produced more than one file.
+ */
+@Composable
+private fun MediaKindBadge(
+    kind: MediaKind,
+    itemCount: Int,
+    modifier: Modifier = Modifier,
+    iconSize: Dp = 24.dp,
+) {
+    val pictureDescription = stringResource(R.string.pictures)
+    val videoDescription = stringResource(R.string.video)
+    val audioDescription = stringResource(R.string.audio)
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        if (kind == MediaKind.MIXED) {
+            Icon(
+                modifier = Modifier.size(iconSize),
+                imageVector = Icons.Outlined.Image,
+                tint = Color.White,
+                contentDescription = pictureDescription,
+            )
+            Icon(
+                modifier = Modifier.size(iconSize),
+                imageVector = Icons.Rounded.Videocam,
+                tint = Color.White,
+                contentDescription = videoDescription,
+            )
+        } else {
+            val (icon, description) =
+                when (kind) {
+                    MediaKind.AUDIO -> Icons.Outlined.MusicNote to audioDescription
+                    MediaKind.PICTURE -> Icons.Outlined.Image to pictureDescription
+                    else -> Icons.Rounded.Videocam to videoDescription
+                }
+            Icon(
+                modifier = Modifier.size(iconSize),
+                imageVector = icon,
+                tint = Color.White,
+                contentDescription = description,
+            )
+        }
+        if (itemCount > 1) {
+            Surface(
+                shape = MaterialTheme.shapes.extraSmall,
+                color = Color.Black.copy(alpha = 0.68f),
+            ) {
+                Text(
+                    text = itemCount.toString(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White,
+                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                )
+            }
+        }
+    }
+}
+
+/** Offsetting layers peeking out from behind the cover of a multi-file group. */
+@Composable
+private fun StackedLayers(
+    modifier: Modifier = Modifier,
+    itemCount: Int,
+    shape: androidx.compose.ui.graphics.Shape,
+) {
+    val layerColor = MaterialTheme.colorScheme.surfaceContainerHighest
+    if (itemCount > 2) {
+        Box(
+            modifier =
+                modifier
+                    .padding(start = 8.dp, bottom = 8.dp)
+                    .clip(shape)
+                    .background(layerColor.copy(alpha = 0.6f))
+        )
+    }
+    if (itemCount > 1) {
+        Box(
+            modifier =
+                modifier
+                    .padding(start = 4.dp, top = 4.dp, end = 4.dp, bottom = 4.dp)
+                    .clip(shape)
+                    .background(layerColor)
+        )
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun MediaCompactRow(
@@ -209,6 +310,9 @@ fun MediaCompactRow(
     author: String = "",
     thumbnailUrl: String = "",
     videoPath: String = "",
+    mediaKind: MediaKind =
+        if (videoPath.contains(Regex(AUDIO_REGEX))) MediaKind.AUDIO else MediaKind.VIDEO,
+    itemCount: Int = 1,
     duration: Int? = null,
     onClick: () -> Unit = {},
     onLongClick: () -> Unit = {},
@@ -217,9 +321,9 @@ fun MediaCompactRow(
     isSelected: () -> Boolean = { false },
     onSelect: () -> Unit = {},
 ) {
-    val isAudio = videoPath.contains(Regex(AUDIO_REGEX))
     val haptic = LocalHapticFeedback.current
     val durationText = duration?.takeIf { it > 0 }?.toDurationText()
+    val stacked = itemCount > 1
 
     Row(
         modifier =
@@ -241,36 +345,47 @@ fun MediaCompactRow(
         Box(
             modifier =
                 Modifier.padding(start = 16.dp, top = 8.dp)
-                    .size(90.dp)
-                    .clip(MaterialTheme.shapes.extraSmall)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                    .size(90.dp),
         ) {
-            AsyncImageImpl(
-                modifier = Modifier.fillMaxWidth().fillMaxHeight(),
-                model = thumbnailUrl,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-            )
-            if (!isAudio) {
-                Icon(
-                    modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(18.dp),
-                    imageVector = Icons.Rounded.Videocam,
-                    tint = Color.White,
-                    contentDescription = null,
+            if (stacked) {
+                StackedLayers(
+                    modifier = Modifier.matchParentSize(),
+                    itemCount = itemCount,
+                    shape = MaterialTheme.shapes.extraSmall,
                 )
             }
-            if (!durationText.isNullOrEmpty()) {
-                Surface(
-                    modifier = Modifier.align(Alignment.BottomEnd),
-                    shape = MaterialTheme.shapes.extraSmall,
-                    color = Color.Black.copy(alpha = 0.68f),
-                ) {
-                    Text(
-                        text = durationText,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color.White,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                    )
+            Box(
+                modifier =
+                    Modifier.matchParentSize()
+                        .let { if (stacked) it.padding(top = 8.dp, end = 8.dp) else it }
+                        .clip(MaterialTheme.shapes.extraSmall)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+            ) {
+                AsyncImageImpl(
+                    modifier = Modifier.fillMaxWidth().fillMaxHeight(),
+                    model = thumbnailUrl,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                )
+                MediaKindBadge(
+                    kind = mediaKind,
+                    itemCount = itemCount,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(4.dp),
+                    iconSize = 18.dp,
+                )
+                if (!durationText.isNullOrEmpty()) {
+                    Surface(
+                        modifier = Modifier.align(Alignment.BottomEnd),
+                        shape = MaterialTheme.shapes.extraSmall,
+                        color = Color.Black.copy(alpha = 0.68f),
+                    ) {
+                        Text(
+                            text = durationText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                    }
                 }
             }
         }
@@ -333,6 +448,9 @@ fun MediaHistoryCard(
     author: String = "",
     thumbnailUrl: String = "",
     videoPath: String = "",
+    mediaKind: MediaKind =
+        if (videoPath.contains(Regex(AUDIO_REGEX))) MediaKind.AUDIO else MediaKind.VIDEO,
+    itemCount: Int = 1,
     videoFileSize: Long = 0L,
     duration: Int? = null,
     onClick: () -> Unit = {},
@@ -346,8 +464,8 @@ fun MediaHistoryCard(
     isSelected: () -> Boolean = { false },
     onSelect: () -> Unit = {},
 ) {
-    val isAudio = videoPath.contains(Regex(AUDIO_REGEX))
     val durationText = duration?.takeIf { it > 0 }?.toDurationText()
+    val stacked = itemCount > 1
     Column(
         modifier =
             modifier
@@ -414,56 +532,67 @@ fun MediaHistoryCard(
         Box(
             modifier =
                 Modifier.padding(start = 56.dp, end = 10.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                    .fillMaxWidth()
+                    .aspectRatio(270f / 190f, matchHeightConstraintsFirst = true)
                     .clickable(onClick = onClick, onClickLabel = stringResource(R.string.open_file)),
-            contentAlignment = Alignment.Center,
         ) {
-            AsyncImageImpl(
-                modifier =
-                    Modifier.fillMaxWidth().aspectRatio(
-                        270f / 190f,
-                        matchHeightConstraintsFirst = true,
-                    ),
-                model = thumbnailUrl,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-            )
-            if (!isAudio) {
-                FilledIconButton(
-                    onClick = onClick,
-                    modifier = Modifier.size(56.dp),
-                    colors =
-                        IconButtonDefaults.filledIconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.86f),
-                            contentColor = MaterialTheme.colorScheme.onPrimary,
-                        ),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.PlayArrow,
-                        contentDescription = stringResource(R.string.open_file),
-                    )
-                }
+            if (stacked) {
+                StackedLayers(
+                    modifier = Modifier.matchParentSize(),
+                    itemCount = itemCount,
+                    shape = RoundedCornerShape(12.dp),
+                )
             }
-            Icon(
-                modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(24.dp),
-                imageVector =
-                    if (isAudio) Icons.Outlined.MusicNote else Icons.Rounded.Videocam,
-                tint = Color.White,
-                contentDescription = stringResource(if (isAudio) R.string.audio else R.string.video),
-            )
-            if (!durationText.isNullOrEmpty()) {
-                Surface(
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp),
-                    shape = MaterialTheme.shapes.extraSmall,
-                    color = Color.Black.copy(alpha = 0.68f),
-                ) {
-                    Text(
-                        text = durationText,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color.White,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                    )
+            Box(
+                modifier =
+                    Modifier.matchParentSize()
+                        .let { if (stacked) it.padding(top = 8.dp, end = 8.dp) else it }
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                contentAlignment = Alignment.Center,
+            ) {
+                AsyncImageImpl(
+                    modifier = Modifier.fillMaxWidth().fillMaxHeight(),
+                    model = thumbnailUrl,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                )
+                // Pictures have nothing to play, so the button only makes sense when the group
+                // contains at least one video.
+                if (mediaKind == MediaKind.VIDEO || mediaKind == MediaKind.MIXED) {
+                    FilledIconButton(
+                        onClick = onClick,
+                        modifier = Modifier.size(56.dp),
+                        colors =
+                            IconButtonDefaults.filledIconButtonColors(
+                                containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.86f),
+                                contentColor = MaterialTheme.colorScheme.onPrimary,
+                            ),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.PlayArrow,
+                            contentDescription = stringResource(R.string.open_file),
+                        )
+                    }
+                }
+                MediaKindBadge(
+                    kind = mediaKind,
+                    itemCount = itemCount,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(6.dp),
+                )
+                if (!durationText.isNullOrEmpty()) {
+                    Surface(
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp),
+                        shape = MaterialTheme.shapes.extraSmall,
+                        color = Color.Black.copy(alpha = 0.68f),
+                    ) {
+                        Text(
+                            text = durationText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                    }
                 }
             }
         }

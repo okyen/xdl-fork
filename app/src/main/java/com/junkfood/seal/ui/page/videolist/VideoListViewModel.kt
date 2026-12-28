@@ -35,7 +35,7 @@ class VideoListViewModel : ViewModel() {
     private val _mediaInfoFlow = DatabaseUtil.getDownloadHistoryFlow()
 
     val videoListFlow: Flow<List<DownloadedVideoInfo>> =
-        _mediaInfoFlow.map { it.reversed().sortedBy { info -> info.filterByType() } }
+        _mediaInfoFlow.map { it.reversed().sortedBy { info -> info.filterByType(audioFilter = true) } }
 
     val searchedVideoListFlow =
         videoListFlow.combine(stateFlow) { list, state ->
@@ -93,13 +93,28 @@ class VideoListViewModel : ViewModel() {
     fun clickVideoFilter() {
         if (mutableStateFlow.value.videoFilter)
             mutableStateFlow.update { it.copy(videoFilter = false) }
-        else mutableStateFlow.update { it.copy(videoFilter = true, audioFilter = false) }
+        else
+            mutableStateFlow.update {
+                it.copy(videoFilter = true, audioFilter = false, pictureFilter = false)
+            }
+    }
+
+    fun clickPictureFilter() {
+        if (mutableStateFlow.value.pictureFilter)
+            mutableStateFlow.update { it.copy(pictureFilter = false) }
+        else
+            mutableStateFlow.update {
+                it.copy(pictureFilter = true, videoFilter = false, audioFilter = false)
+            }
     }
 
     fun clickAudioFilter() {
         if (mutableStateFlow.value.audioFilter)
             mutableStateFlow.update { it.copy(audioFilter = false) }
-        else mutableStateFlow.update { it.copy(audioFilter = true, videoFilter = false) }
+        else
+            mutableStateFlow.update {
+                it.copy(audioFilter = true, videoFilter = false, pictureFilter = false)
+            }
     }
 
     fun clickExtractorFilter(index: Int) {
@@ -170,6 +185,7 @@ class VideoListViewModel : ViewModel() {
         val activeFilterIndex: Int = -1,
         val videoFilter: Boolean = false,
         val audioFilter: Boolean = false,
+        val pictureFilter: Boolean = false,
         val isSearching: Boolean = false,
         val searchText: String = "",
     )

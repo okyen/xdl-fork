@@ -22,6 +22,8 @@ fun RemoveItemDialog(
     deleteFile: Boolean = false,
     onDeleteFileToggled: (Boolean) -> Unit = {},
     info: DownloadedVideoInfo,
+    // One history card can hold every file of a link; then the dialog talks about the group.
+    itemCount: Int = 1,
     onRemoveConfirm: (Boolean) -> Unit = {},
     onDismissRequest: () -> Unit = {},
 ) {
@@ -33,7 +35,10 @@ fun RemoveItemDialog(
             Column {
                 Text(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
-                    text = stringResource(R.string.delete_info_msg).format(info.videoTitle),
+                    text =
+                        if (itemCount > 1)
+                            stringResource(R.string.delete_multiple_items_msg).format(itemCount)
+                        else stringResource(R.string.delete_info_msg).format(info.videoTitle),
                 )
                 CheckBoxItem(
                     modifier = Modifier.padding(horizontal = 12.dp),

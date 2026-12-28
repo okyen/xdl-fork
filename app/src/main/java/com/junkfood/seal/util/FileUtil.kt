@@ -82,6 +82,24 @@ object FileUtil {
             clipData = ClipData(null, arrayOf(mimeType), ClipData.Item(data))
         }
 
+    /** Shares every file of one history card; a single survivor falls back to ACTION_SEND. */
+    fun createIntentForSharingFiles(paths: List<String>): Intent? {
+        val uris = paths.mapNotNull { createIntentForFile(it)?.data }
+        if (uris.isEmpty()) return null
+        if (uris.size == 1) return createIntentForSharingFile(uris.first().toString())
+
+        val mimeType = "*/*"
+        val clip = ClipData(null, arrayOf(mimeType), ClipData.Item(uris.first()))
+        uris.drop(1).forEach { clip.addItem(ClipData.Item(it)) }
+        return Intent().apply {
+            action = Intent.ACTION_SEND_MULTIPLE
+            flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
+            type = mimeType
+            putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
+            this.clipData = clip
+        }
+    }
+
     fun Context.getFileProvider() = "$packageName.provider"
 
     fun String.getFileSize(): Long =

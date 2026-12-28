@@ -69,6 +69,8 @@ fun VideoDetailDrawer(
     sheetState: ModalBottomSheetState,
     info: DownloadedVideoInfo,
     isFileAvailable: Boolean = true,
+    // Every file of the card this drawer was opened from; empty falls back to this row's file.
+    sharePaths: List<String>? = null,
     onDismissRequest: () -> Unit = {},
     onDelete: () -> Unit = {},
     onOpenFile: () -> Unit = {},
@@ -116,9 +118,10 @@ fun VideoDetailDrawer(
             },
             onShareFile = {
                 view.slightHapticFeedback()
-                FileUtil.createIntentForSharingFile(videoPath)?.runCatching {
-                    context.startActivity(Intent.createChooser(this, shareTitle))
-                }
+                FileUtil.createIntentForSharingFiles(sharePaths ?: listOf(videoPath))
+                    ?.runCatching {
+                        context.startActivity(Intent.createChooser(this, shareTitle))
+                    }
             },
             onOpenFile = onOpenFile,
             onCopyLink = {

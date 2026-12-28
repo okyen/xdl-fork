@@ -36,6 +36,8 @@ object Route {
     const val TASK_HASHCODE = "task_hashcode"
     const val TEMPLATE_ID = "template_id"
     const val MEDIA_PATH = "media_path"
+    const val GALLERY = "gallery"
+    const val MEDIA_IDS = "media_ids"
 }
 
 infix fun String.arg(arg: String) = "$this/{$arg}"

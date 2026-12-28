@@ -54,6 +54,7 @@ import com.junkfood.seal.download.DownloaderV2
 import com.junkfood.seal.download.Task
 import com.junkfood.seal.ui.common.HapticFeedback.slightHapticFeedback
 import com.junkfood.seal.ui.common.LocalVideoPlayerLauncher
+import com.junkfood.seal.ui.common.LocalMediaGalleryLauncher
 import com.junkfood.seal.ui.common.LocalWindowWidthState
 import com.junkfood.seal.ui.common.Route
 import com.junkfood.seal.ui.common.animatedComposable
@@ -66,6 +67,7 @@ import com.junkfood.seal.ui.page.command.TaskLogPage
 import com.junkfood.seal.ui.page.downloadv2.configure.DownloadDialogViewModel
 import com.junkfood.seal.ui.page.downloadv2.DownloadPageV2
 import com.junkfood.seal.ui.page.player.PlayerPage
+import com.junkfood.seal.ui.page.videolist.MediaGalleryPage
 import com.junkfood.seal.ui.page.settings.SettingsPage
 import com.junkfood.seal.ui.page.settings.about.AboutPage
 import com.junkfood.seal.ui.page.settings.about.CreditsPage
@@ -202,7 +204,17 @@ fun AppEntry(dialogViewModel: DownloadDialogViewModel) {
                         navController.navigate("${Route.PLAYER}/${Uri.encode(path)}") {
                             launchSingleTop = true
                         }
-                    }
+                    },
+                LocalMediaGalleryLauncher provides
+                    { ids ->
+                        if (ids.isNotEmpty()) {
+                            navController.navigate(
+                                "${Route.GALLERY}/${ids.joinToString(",")}"
+                            ) {
+                                launchSingleTop = true
+                            }
+                        }
+                    },
             ) {
                 NavHost(
                     // The app-level NavigationBar is drawn over the host, so a page with its own
@@ -251,6 +263,29 @@ fun AppEntry(dialogViewModel: DownloadDialogViewModel) {
                             if (
                                 navController.currentDestination?.route ==
                                     Route.PLAYER arg Route.MEDIA_PATH
+                            ) {
+                                navController.popBackStack()
+                            }
+                        },
+                    )
+                }
+
+                slideInVerticallyComposable(
+                    Route.GALLERY arg Route.MEDIA_IDS,
+                    arguments = listOf(navArgument(Route.MEDIA_IDS) { type = NavType.StringType }),
+                ) {
+                    val ids =
+                        it.arguments
+                            ?.getString(Route.MEDIA_IDS)
+                            .orEmpty()
+                            .split(',')
+                            .mapNotNull { id -> id.toIntOrNull() }
+                    MediaGalleryPage(
+                        ids = ids,
+                        onNavigateBack = {
+                            if (
+                                navController.currentDestination?.route ==
+                                    Route.GALLERY arg Route.MEDIA_IDS
                             ) {
                                 navController.popBackStack()
                             }

@@ -28,6 +28,9 @@ interface VideoInfoDao {
     @Query("select * from DownloadedVideoInfo where id=:id")
     suspend fun getInfoById(id: Int): DownloadedVideoInfo
 
+    @Query("select * from DownloadedVideoInfo where id in (:ids)")
+    suspend fun getInfoByIds(ids: List<Int>): List<DownloadedVideoInfo>
+
     @Query("DELETE FROM DownloadedVideoInfo WHERE id = :id") suspend fun deleteInfoById(id: Int)
 
     @Query("DELETE FROM DownloadedVideoInfo WHERE videoPath = :path")

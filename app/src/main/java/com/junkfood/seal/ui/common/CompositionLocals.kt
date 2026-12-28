@@ -51,6 +51,12 @@ val LocalVideoPlayerLauncher =
         }
     }
 
+/**
+ * Opens the swipeable gallery for the given history row ids (group order preserved). Outside the
+ * app NavHost there is no destination to navigate to, so the default does nothing.
+ */
+val LocalMediaGalleryLauncher = staticCompositionLocalOf<(List<Int>) -> Unit> { {} }
+
 @Composable
 fun SettingsProvider(windowWidthSizeClass: WindowWidthSizeClass, content: @Composable () -> Unit) {
     PreferenceUtil.AppSettingsStateFlow.collectAsState().value.run {
