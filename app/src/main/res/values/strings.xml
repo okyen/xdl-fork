@@ -303,11 +303,7 @@
     <string name="clear_all_cookies">Clear all cookies</string>
     <string name="clear_all_cookies_desc">Delete all the cookies stored in the app for good?</string>
     <string name="temporary_directory_desc">Store temporary files in the internal directory</string>
-    <string name="sponsor">Sponsor</string>
-    <string name="sponsor_desc">Support this app by sponsoring on GitHub</string>
-    <string name="sponsor_msg">Seal will be always free and open source for everyone. If you like it, please consider sponsoring me on GitHub!</string>
     <string name="feedback">Feedback</string>
-    <string name="sponsors">Sponsors</string>
     <string name="audio_format">Audio format</string>
     <string name="no_downloaded_media">No downloaded media</string>
     <string name="beta_features">Beta</string>
@@ -322,8 +318,6 @@
     <string name="got_it">Got it</string>
     <string name="feature_unavailable">Feature not available</string>
     <string name="no_custom_command_tasks">No custom command tasks</string>
-    <string name="msg_from_developer">Message from developer</string>
-    <string name="sponsor_msg2">Thank you very much!</string>
     <string name="download_video_desc">Download videos from the URL</string>
     <string name="convert_subtitle">Convert subtitles</string>
     <string name="convert_subtitle_desc">Convert the subtitles to another format</string>
@@ -470,4 +464,7 @@
     </plurals>
     <string name="home">Home</string>
     <string name="press_again_to_exit">Press back again to exit</string>
+    <string name="privacy_notes">Privacy notes</string>
+    <string name="privacy_notes_desc">What this app does and does not collect</string>
+    <string name="privacy_notes_msg">This app embeds no analytics or advertising SDK and does not collect or upload user data. Network access is used only for: checking for app updates on GitHub, downloading links you specify, and sessions on sites you sign in to (e.g. x.com). The \"All files access\" permission is needed to save downloaded content to any directory you choose.</string>
 </resources>

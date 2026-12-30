@@ -28,7 +28,6 @@ import com.junkfood.seal.ui.page.settings.network.Cookie
 import com.junkfood.seal.util.FileUtil.copyFileToSdcard
 import com.junkfood.seal.util.FileUtil.getArchiveFile
 import com.junkfood.seal.util.FileUtil.getConfigFile
-import com.junkfood.seal.util.FileUtil.getCookiesFile
 import com.junkfood.seal.util.FileUtil.getExternalTempDir
 import com.junkfood.seal.util.FileUtil.getFileName
 import com.junkfood.seal.util.FileUtil.getSdcardTempDir
@@ -47,6 +46,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicInteger
 
 object DownloadUtil {
 
@@ -103,6 +103,7 @@ object DownloadUtil {
         YoutubeDL.runCatching {
             ToastUtil.makeToastSuspend(context.getString(R.string.fetching_playlist_info))
             val request = YoutubeDLRequest(playlistURL)
+            var cookiesFile: File? = null
             with(request) {
                 //            addOption("--compat-options", "no-youtube-unavailable-videos")
                 addOption("--flat-playlist")
@@ -122,18 +123,25 @@ object DownloadUtil {
                         addOption("-4")
                     }
                     if (cookies) {
-                        enableCookies(userAgentString)
+                        newCookiesFile()?.let { cf ->
+                            cookiesFile = cf
+                            enableCookies(userAgentString, cf)
+                        }
                     }
                     if (restrictFilenames) {
                         addOption("--restrict-filenames")
                     }
                 }
             }
-            execute(request, playlistURL).out.run {
-                val playlistInfo = jsonFormat.decodeFromString<PlaylistResult>(this)
-                if (playlistInfo.type != "playlist") {
-                    jsonFormat.decodeFromString<VideoInfo>(this)
-                } else playlistInfo
+            try {
+                execute(request, playlistURL).out.run {
+                    val playlistInfo = jsonFormat.decodeFromString<PlaylistResult>(this)
+                    if (playlistInfo.type != "playlist") {
+                        jsonFormat.decodeFromString<VideoInfo>(this)
+                    } else playlistInfo
+                }
+            } finally {
+                cookiesFile?.let(::releaseCookiesFile)
             }
         }
 
@@ -141,12 +149,17 @@ object DownloadUtil {
     private fun getVideoInfo(
         request: YoutubeDLRequest,
         taskKey: String? = null,
+        cookiesFile: File? = null,
     ): Result<VideoInfo> =
         request.runCatching {
             DiagLog.record("fetch", buildCommand().joinToString(" "))
-            val response: YoutubeDLResponse =
-                YoutubeDL.getInstance().execute(request, taskKey, null)
-            jsonFormat.decodeFromString<VideoInfo>(response.out)
+            try {
+                val response: YoutubeDLResponse =
+                    YoutubeDL.getInstance().execute(request, taskKey, null)
+                jsonFormat.decodeFromString<VideoInfo>(response.out)
+            } finally {
+                cookiesFile?.let(::releaseCookiesFile)
+            }
         }.onFailure {
             DiagLog.record("fetch_fail", "${it.javaClass.simpleName}: ${it.message}")
         }
@@ -159,6 +172,7 @@ object DownloadUtil {
         preferences: DownloadPreferences = DownloadPreferences.createFromPreferences(),
     ): Result<VideoInfo> {
         with(preferences) {
+            var cookiesFile: File? = null
             val request =
                 YoutubeDLRequest(url).apply {
                     addOption("-o", OUTPUT_TEMPLATE_DEFAULT)
@@ -170,7 +184,10 @@ object DownloadUtil {
                     }
                     applyFormatSorter(this@with, toFormatSorter())
                     if (cookies) {
-                        enableCookies(userAgentString)
+                        newCookiesFile()?.let { cf ->
+                            cookiesFile = cf
+                            enableCookies(userAgentString, cf)
+                        }
                     }
                     if (proxy) {
                         enableProxy(proxyUrl)
@@ -197,7 +214,7 @@ object DownloadUtil {
                     addOption("--no-playlist")
                     addOption("--socket-timeout", "15")
                 }
-            val engineResult = getVideoInfo(request, taskKey)
+            val engineResult = getVideoInfo(request, taskKey, cookiesFile)
             if (engineResult.isSuccess) {
                 // A post can carry a video *and* pictures; the engine only ever reports the video,
                 // so the pictures have to be attached even when it succeeded.
@@ -402,8 +419,68 @@ object DownloadUtil {
         }
     }
 
-    private fun YoutubeDLRequest.enableCookies(userAgentString: String): YoutubeDLRequest =
-        this.addOption("--cookies", context.getCookiesFile().absolutePath).apply {
+    private val cookiesFileSequence = AtomicInteger(0)
+
+    /**
+     * Materializes the cookies into a task-unique file under the cache directory for the
+     * duration of one yt-dlp run, so no cookie file stays on disk between tasks. Every task
+     * owns a distinct file name, which makes concurrent downloads safe: cleanup only ever
+     * touches the file the task itself created. The legacy shared `cookies.txt` left behind
+     * by older builds is swept here on the way.
+     */
+    private fun newCookiesFile(): File? =
+        runCatching {
+            File(context.cacheDir, "cookies.txt").delete()
+            val content = getCookiesContentFromDatabase().getOrNull()
+            if (content.isNullOrEmpty()) return null
+            val cookiesFile =
+                File(context.cacheDir, "cookies-${cookiesFileSequence.incrementAndGet()}.txt")
+                    .apply { writeText(content) }
+            // The imported file held the same content and has been folded into this task's
+            // cookie file, so leaving it behind would keep cookies resident on disk.
+            getImportedCookiesFile(context).takeIf { it.isFile }?.delete()
+            cookiesFile
+        }.getOrNull()
+
+    private fun releaseCookiesFile(cookieFile: File) {
+        runCatching { cookieFile.delete() }
+    }
+
+    /**
+     * Runs [block] on a freshly materialized cookie file and deletes the file afterwards,
+     * returning [default] when there is no cookie content to materialize.
+     */
+    internal fun <T> withCookiesFile(default: T, block: (File) -> T): T =
+        newCookiesFile()?.let(block) ?: default
+
+    /** Builds the log copy of a command with the cookies file path redacted. */
+    private fun List<String>.withCookiesRedacted(): List<String> =
+        mapIndexed { index, argument ->
+            when {
+                index > 0 && this[index - 1] == "--cookies" -> "<redacted>"
+                argument == "--cookies" -> argument
+                argument.startsWith("--cookies=") -> "--cookies=<redacted>"
+                else -> argument
+            }
+        }
+
+    /**
+     * Startup sweep for cookie files left behind by older builds or crashed tasks: cookies
+     * are now materialized per task and deleted as soon as the task finishes.
+     */
+    fun cleanupCookiesFiles() {
+        runCatching {
+            context.cacheDir
+                .listFiles { file -> file.name.startsWith("cookies") }
+                ?.forEach { it.delete() }
+        }
+    }
+
+    private fun YoutubeDLRequest.enableCookies(
+        userAgentString: String,
+        cookiesFile: File,
+    ): YoutubeDLRequest =
+        this.addOption("--cookies", cookiesFile.absolutePath).apply {
             if (userAgentString.isNotEmpty()) {
                 addOption("--add-header", "User-Agent:$userAgentString")
             }
@@ -820,6 +897,7 @@ object DownloadUtil {
             val request = YoutubeDLRequest(url)
             val pathBuilder = StringBuilder()
             val outputBuilder = StringBuilder()
+            var cookiesFile: File? = null
 
             // For a direct link yt-dlp reports the URL stem as both title and id, so two hosts
             // serving "movie.mp4" resolve to the same output path. It then prints "has already
@@ -838,7 +916,10 @@ object DownloadUtil {
                     addOption("--no-mtime")
                     //                addOption("-v")
                     if (cookies) {
-                        enableCookies(userAgentString)
+                        newCookiesFile()?.let { cf ->
+                            cookiesFile = cf
+                            enableCookies(userAgentString, cf)
+                        }
                     }
                     if (restrictFilenames) {
                         addOption("--restrict-filenames")
@@ -856,6 +937,7 @@ object DownloadUtil {
                         val archiveFile = context.getArchiveFile()
                         val archiveFileContent = archiveFile.readText()
                         if (archiveFileContent.contains("${videoInfo.extractor} $effectiveId")) {
+                            cookiesFile?.let(::releaseCookiesFile)
                             return Result.failure(
                                 YoutubeDLException(
                                     context.getString(R.string.download_archive_error)
@@ -950,12 +1032,23 @@ object DownloadUtil {
 
                     addOption("-o", outputBuilder.append(output).toString())
 
-                    for (s in request.buildCommand()) Log.d(TAG, s)
+                    for (s in request.buildCommand().withCookiesRedacted()) Log.d(TAG, s)
                 }
                 .runCatching {
-                    DiagLog.record("download", buildCommand().joinToString(" "))
-                    YoutubeDL.getInstance()
-                        .execute(request = this, processId = taskId, callback = progressCallback)
+                    DiagLog.record(
+                        "download",
+                        buildCommand().withCookiesRedacted().joinToString(" "),
+                    )
+                    try {
+                        YoutubeDL.getInstance()
+                            .execute(
+                                request = this,
+                                processId = taskId,
+                                callback = progressCallback,
+                            )
+                    } finally {
+                        cookiesFile?.let(::releaseCookiesFile)
+                    }
                 }
                 .onFailure { th ->
                     DiagLog.record("download_fail", "${th.javaClass.simpleName}: ${th.message}")
@@ -1044,6 +1137,7 @@ object DownloadUtil {
         progressCallback: ((Float, Long, String) -> Unit),
     ): Result<YoutubeDLResponse> {
         val urlList = urlString.split(Regex("[\n ]")).filter { it.isNotBlank() }
+        var cookiesFile: File? = null
 
         val request =
             with(preferences) {
@@ -1065,15 +1159,25 @@ object DownloadUtil {
                             .absolutePath,
                     )
                     if (cookies) {
-                        enableCookies(userAgentString)
+                        newCookiesFile()?.let { cf ->
+                            cookiesFile = cf
+                            enableCookies(userAgentString, cf)
+                        }
                     }
                 }
             }
 
         return runCatching {
-            DiagLog.record("command", request.buildCommand().joinToString(" "))
-            YoutubeDL.getInstance()
-                .execute(request = request, processId = taskId, callback = progressCallback)
+            try {
+                DiagLog.record(
+                    "command",
+                    request.buildCommand().withCookiesRedacted().joinToString(" "),
+                )
+                YoutubeDL.getInstance()
+                    .execute(request = request, processId = taskId, callback = progressCallback)
+            } finally {
+                cookiesFile?.let(::releaseCookiesFile)
+            }
         }.onFailure {
             DiagLog.record("command_fail", "${it.javaClass.simpleName}: ${it.message}")
         }
@@ -1088,6 +1192,7 @@ object DownloadUtil {
             val taskId = Downloader.makeKey(url = url, templateName = template.name)
             val notificationId = taskId.toNotificationId()
             val urlList = url.split(Regex("[\n ]")).filter { it.isNotBlank() }
+            var cookiesFile: File? = null
 
             ToastUtil.makeToastSuspend(context.getString(R.string.start_execute))
             val request =
@@ -1109,13 +1214,17 @@ object DownloadUtil {
                             .absolutePath,
                     )
                     if (cookies) {
-                        enableCookies(userAgentString)
+                        newCookiesFile()?.let { cf ->
+                            cookiesFile = cf
+                            enableCookies(userAgentString, cf)
+                        }
                     }
                 }
 
             onProcessStarted()
             withContext(Dispatchers.Main) { onTaskStarted(template, url) }
             runCatching {
+                try {
                     val response =
                         YoutubeDL.getInstance().execute(request = request, processId = taskId) {
                             progress,
@@ -1137,6 +1246,9 @@ object DownloadUtil {
                             )
                         }
                     onTaskEnded(template, url, response.out + "\n" + response.err)
+                } finally {
+                    cookiesFile?.let(::releaseCookiesFile)
+                }
                 }
                 .onFailure {
                     it.printStackTrace()

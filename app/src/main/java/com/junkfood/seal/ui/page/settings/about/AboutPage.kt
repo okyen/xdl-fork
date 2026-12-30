@@ -9,6 +9,7 @@ import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.NewReleases
+import androidx.compose.material.icons.outlined.PrivacyTip
 import androidx.compose.material.icons.outlined.Update
 import androidx.compose.material.icons.outlined.UpdateDisabled
 import androidx.compose.material3.AlertDialog
@@ -77,6 +78,7 @@ fun AboutPage(
     //    val screenHeight = (configuration.screenHeightDp.toFloat() * screenDensity).roundToInt()
     //    val screenWidth = (configuration.screenWidthDp.toFloat() * screenDensity).roundToInt()
     var isAutoUpdateEnabled by remember { mutableStateOf(PreferenceUtil.isAutoUpdateEnabled()) }
+    var isPrivacyNotesDialogVisible by remember { mutableStateOf(false) }
 
     val info = App.getVersionReport()
     val versionName = packageInfo.versionName
@@ -138,6 +140,15 @@ fun AboutPage(
                     }
                 }
                 item {
+                    PreferenceItem(
+                        title = stringResource(R.string.privacy_notes),
+                        description = stringResource(R.string.privacy_notes_desc),
+                        icon = Icons.Outlined.PrivacyTip,
+                    ) {
+                        isPrivacyNotesDialogVisible = true
+                    }
+                }
+                item {
                     PreferenceSwitchWithDivider(
                         title = stringResource(R.string.auto_update),
                         description = stringResource(R.string.check_for_updates_desc),
@@ -172,6 +183,9 @@ fun AboutPage(
             }
         },
     )
+    if (isPrivacyNotesDialogVisible) {
+        PrivacyNotesDialog(onDismissRequest = { isPrivacyNotesDialogVisible = false })
+    }
 }
 
 @OptIn(ExperimentalTextApi::class)
@@ -225,6 +239,32 @@ fun AutoUpdateUnavailableDialog(onDismissRequest: () -> Unit = {}) {
                 style =
                     MaterialTheme.typography.bodyMedium.copy(
                         MaterialTheme.colorScheme.onSurfaceVariant
+                    ),
+            )
+        },
+    )
+}
+
+@Composable
+fun PrivacyNotesDialog(onDismissRequest: () -> Unit = {}) {
+    AlertDialog(
+        onDismissRequest = onDismissRequest,
+        confirmButton = {
+            ConfirmButton(stringResource(id = R.string.got_it)) { onDismissRequest() }
+        },
+        icon = { Icon(Icons.Outlined.PrivacyTip, null) },
+        title = {
+            Text(
+                text = stringResource(id = R.string.privacy_notes),
+                textAlign = TextAlign.Center,
+            )
+        },
+        text = {
+            Text(
+                text = stringResource(id = R.string.privacy_notes_msg),
+                style =
+                    MaterialTheme.typography.bodyMedium.copy(
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     ),
             )
         },

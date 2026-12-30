@@ -283,13 +283,7 @@
     <string name="format_sorting">Biçim sıralaması</string>
     <string name="clear_all_cookies_desc">Uygulamada saklanan tüm çerezler kalıcı olarak silinsin mi\?</string>
     <string name="temporary_directory_desc">Geçici dosyaları dahili dizinde saklayın</string>
-    <string name="sponsor">Sponsor</string>
-    <string name="sponsor_desc">GitHub\'da sponsor olarak bu uygulamayı destekleyin</string>
-    <string name="sponsor_msg">Seal her zaman ücretsiz ve herkes için açık kaynak olacaktır. Beğendiyseniz, lütfen GitHub\'da bana sponsor olmayı düşünün!</string>
     <string name="feedback">Geri bildirim</string>
-    <string name="sponsors">Sponsorlar</string>
-    <string name="msg_from_developer">Geliştiriciden Mesaj</string>
-    <string name="sponsor_msg2">Çok teşekkür ederim!</string>
     <string name="okay">Tamam.</string>
     <string name="auto_update_disabled_msg">%1$s yapıları için otomatik güncelleme mevcut değildir. Cihazınızda %1$s yüklü değilse veya Seal\'de gelecek yeni özellikleri önizlemek istiyorsanız, lütfen %2$s\'i düşünün.</string>
     <string name="switch_to_github_builds">GitHub derlemelerine geçiş</string>

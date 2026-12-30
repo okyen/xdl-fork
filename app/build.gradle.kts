@@ -79,7 +79,7 @@ android {
         applicationId = "com.junkfood.seal.zjl"
         minSdk = 24
         targetSdk = 35
-        versionCode = 201_010_240
+        versionCode = 201_010_250
         check(versionCode == currentVersionCode)
 
         buildConfigField("String", "GIT_SHA", "\"$gitSha\"")
@@ -228,5 +228,5 @@ dependencies {
     testImplementation(libs.junit4)
     androidTestImplementation(libs.androidx.test.ext)
     androidTestImplementation(libs.androidx.test.espresso.core)
-    implementation(libs.androidx.compose.ui.tooling)
+    debugImplementation(libs.androidx.compose.ui.tooling)
 }

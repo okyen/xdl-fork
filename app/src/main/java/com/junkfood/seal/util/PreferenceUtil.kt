@@ -101,7 +101,6 @@ const val HISTORY_CARD_VIEW = "history_card_view"
 const val QUICK_FORMAT_DOWNLOAD = "quick_format_download"
 const val FORK_BLUE_THEME_APPLIED = "fork_blue_theme_applied"
 const val VIDEO_CLIP = "video_clip"
-const val SHOW_SPONSOR_MSG = "sponsor_msg_v1"
 const val PROXY = "proxy"
 const val PROXY_URL = "proxy_url"
 const val OUTPUT_TEMPLATE = "output_template"
@@ -254,7 +253,6 @@ private val IntPreferenceDefaults =
         VIDEO_QUALITY to NOT_SPECIFIED,
         VIDEO_FORMAT to FORMAT_QUALITY,
         UPDATE_CHANNEL to STABLE,
-        SHOW_SPONSOR_MSG to 0,
         CONVERT_SUBTITLE to NOT_SPECIFIED,
         DOWNLOAD_TYPE_INITIALIZATION to USE_PREVIOUS_SELECTION,
         YT_DLP_UPDATE_CHANNEL to YT_DLP_NIGHTLY,

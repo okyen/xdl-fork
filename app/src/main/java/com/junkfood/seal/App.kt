@@ -29,7 +29,6 @@ import com.junkfood.seal.util.DiagLog
 import com.junkfood.seal.util.DownloadUtil
 import com.junkfood.seal.util.FileUtil
 import com.junkfood.seal.util.FileUtil.createEmptyFile
-import com.junkfood.seal.util.FileUtil.getCookiesFile
 import com.junkfood.seal.util.FileUtil.getExternalDownloadDirectory
 import com.junkfood.seal.util.FileUtil.getExternalPrivateDownloadDirectory
 import com.junkfood.seal.util.NotificationUtil
@@ -97,9 +96,7 @@ class App : Application() {
                 DiagLog.probeEngineVersion()
                 FFmpeg.init(this@App)
                 Aria2c.init(this@App)
-                DownloadUtil.getCookiesContentFromDatabase().getOrNull()?.let {
-                    FileUtil.writeContentToFile(it, getCookiesFile())
-                }
+                DownloadUtil.cleanupCookiesFiles()
                 DatabaseUtil.repairObsoleteTemplates()
                 PreferenceUtil.applyForkThemeDefaults()
                 UpdateUtil.deleteOutdatedApk()

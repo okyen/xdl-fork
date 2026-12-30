@@ -87,10 +87,8 @@
     <string name="stable_channel">יציב</string>
     <string name="enable_auto_update">הפעלת עדכון אוטומטי</string>
     <string name="discard">השלכה</string>
-    <string name="sponsor">חסות</string>
     <string name="feedback">משוב</string>
     <string name="convert_subtitle">המרת כתוביות</string>
-    <string name="sponsor_msg2">תודה רבה לך!</string>
     <string name="split_video">פיצול וידאו</string>
     <string name="convert_subtitle_desc">המר את הכתוביות לפורמט אחר</string>
     <string name="unknown_error_title">אופס! משהו השתבש</string>
@@ -111,7 +109,6 @@
     <string name="video_title_sample_text">כותרת סרטון לדוגמה</string>
     <string name="download_subtitles">הורדת כתוביות</string>
     <string name="subtitle_language">שפת כתוביות</string>
-    <string name="sponsors">נותני חסות</string>
     <string name="rename">שינוי שם</string>
     <string name="audio_format">פורמט אודיו</string>
     <string name="switch_to_github_builds">מעבר ל-GitHub builds</string>
@@ -145,7 +142,6 @@
     <string name="show_logs">הצג יומן</string>
     <string name="logs">לוג</string>
     <string name="edit_shortcuts_desc">ערוך את הקיצורים המותאמים אישית שניתן להשתמש בהם כדי ליצור תבניות פקודות.</string>
-    <string name="sponsor_msg">Seal יהיה תמיד קוד פתוח ובחינם לכולם. אם אתה אוהב את זה, בבקשה שקול לתת לי חסות ב-GitHub!</string>
     <string name="clear_all_cookies_desc">האם למחוק לצמיתות את כל העוגיות המאוחסנות באפליקציה?</string>
     <string name="clip_video_desc">צור קטעי וידאו בדף בחירת הפורמט</string>
     <string name="proxy">פרוקסי</string>
@@ -262,12 +258,10 @@
 \n
 \nתיתכן חוסר יציבות בגרסאות אלה, אז אנא אל תהסס לשלוח לנו משוב אם אתה נתקל בבעיות כלשהן, כדי לעזור לנו לשפר את האפליקציה בעתיד.</string>
     <string name="auto_update">עדכון אוטומטי</string>
-    <string name="sponsor_desc">תמכו באפליקציה זו על ידי מתן חסות ב-GitHub</string>
     <string name="subtitle">כתוביות</string>
     <string name="clip_video">חיתוך וידאו</string>
     <string name="clip_start">התחלה</string>
     <string name="audio_quality_desc">הגבל את קצב סיביות השמע כאשר קיימות איכויות מרובות</string>
-    <string name="msg_from_developer">הודעה מהמפתח</string>
     <string name="ytdlp_update_action">עדכון yt-dlp</string>
     <string name="print_details_desc">הדפס הודעות מפורטות בזמן הורדה</string>
     <string name="disabled">מושבת</string>

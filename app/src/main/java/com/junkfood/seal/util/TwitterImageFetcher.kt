@@ -1,9 +1,7 @@
 package com.junkfood.seal.util
 
 import android.util.Log
-import com.junkfood.seal.App
 import com.junkfood.seal.database.objects.DownloadedVideoInfo
-import com.junkfood.seal.util.FileUtil.getCookiesFile
 import com.junkfood.seal.util.PreferenceUtil.getBoolean
 import com.junkfood.seal.util.PreferenceUtil.getString
 import java.io.File
@@ -81,9 +79,12 @@ object TwitterImageFetcher {
 
     private fun fetchResult(tweetId: String, useCookies: Boolean): Result<GraphQLResult> =
         runCatching {
-            val ctx = App.context
             val cookies =
-                if (useCookies) readXCookies(ctx.getCookiesFile()) else emptyMap()
+                if (useCookies) {
+                    DownloadUtil.withCookiesFile(emptyMap<String, String>()) { readXCookies(it) }
+                } else {
+                    emptyMap()
+                }
             val variables =
                 """{"tweetId":"$tweetId","withCommunity":false,"includePromotedContent":false,"withVoice":false}"""
             val url =
