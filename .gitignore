@@ -92,3 +92,6 @@ _netrc
 # 内置 yt-dlp 引擎（构建时由 CI/脚本拉取，不入库）
 app/src/main/assets/ytdlp/
 .qoder/
+
+# 本地文档不入云（2027-01-02 Boss 指定）：源码大纲等项目 md 只留本地
+docs/
