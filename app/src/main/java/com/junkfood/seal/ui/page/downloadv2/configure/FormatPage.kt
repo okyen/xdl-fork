@@ -111,6 +111,7 @@ import com.junkfood.seal.util.PreferenceUtil.updateString
 import com.junkfood.seal.util.QUICK_FORMAT_DOWNLOAD
 import com.junkfood.seal.util.SUBTITLE
 import com.junkfood.seal.util.SUBTITLE_LANGUAGE
+import com.junkfood.seal.util.ToastUtil
 import com.junkfood.seal.util.SubtitleFormat
 import com.junkfood.seal.util.VIDEO_CLIP
 import com.junkfood.seal.util.VideoClip
@@ -465,7 +466,10 @@ private fun FormatPageImpl(
             videoAudioFormats.size >= 2
 
     fun downloadNow(formats: List<Format>) {
-        if (formats.isEmpty()) return
+        if (formats.isEmpty()) {
+            ToastUtil.makeToast(R.string.no_downloadable_format)
+            return
+        }
         onDownloadPressed(
             FormatConfig(
                 formatList = formats,
@@ -521,9 +525,22 @@ private fun FormatPageImpl(
             if (isFormatSelected) {
                 ExtendedFloatingActionButton(
                     onClick = {
+                        // Direct-link videos carry no requestedFormats/requestedDownloads, so the
+                        // derived formatList stays empty while the suggested row is selected; fall
+                        // back to the suggested formats instead of enqueueing nothing and closing.
+                        val effectiveFormats =
+                            if (formatList.isEmpty() && suggestedFormats.isNotEmpty()) {
+                                suggestedFormats
+                            } else {
+                                formatList
+                            }
+                        if (effectiveFormats.isEmpty()) {
+                            ToastUtil.makeToast(R.string.no_downloadable_format)
+                            return@ExtendedFloatingActionButton
+                        }
                         onDownloadPressed(
                             FormatConfig(
-                                formatList = formatList,
+                                formatList = effectiveFormats,
                                 videoClips =
                                     if (isClippingVideo) listOf(VideoClip(videoClipDuration))
                                     else emptyList(),
